@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_ready_title">Couto xestiona este móbil</string>
+    <string name="home_ready_text">Aínda non hai límites configurados.</string>
+    <string name="home_setup_title">Falta preparar este móbil</string>
+    <string name="home_setup_text">Couto precisa ser o administrador do dispositivo. Unha persoa adulta ten que rematar a instalación desde un ordenador.</string>
+    <string name="lock_title">O móbil está en pausa</string>
+    <string name="lock_text">Seguirá en pausa ata que a túa familia o reactive.</string>
+    <string name="lock_emergency">Chamada de emerxencia</string>
+    <string name="monitor_channel">Estado de Couto</string>
+    <string name="monitor_title">Couto está activo</string>
+    <string name="monitor_text">A túa familia xestiona este móbil con Couto.</string>
+</resources>

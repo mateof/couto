@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Couto</string>
+    <string name="home_ready_title">Couto manages this phone</string>
+    <string name="home_ready_text">There are no limits set up yet.</string>
+    <string name="home_setup_title">This phone is not ready yet</string>
+    <string name="home_setup_text">Couto needs to be the device administrator. A grown-up has to finish the installation from a computer.</string>
+    <string name="lock_title">This phone is paused</string>
+    <string name="lock_text">It will stay paused until your family resumes it.</string>
+    <string name="lock_emergency">Emergency call</string>
+    <string name="monitor_channel">Couto status</string>
+    <string name="monitor_title">Couto is active</string>
+    <string name="monitor_text">Your family manages this phone with Couto.</string>
+</resources>
