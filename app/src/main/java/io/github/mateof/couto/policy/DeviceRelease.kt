@@ -1,28 +1,33 @@
 package io.github.mateof.couto.policy
 
 import android.content.Context
+import android.util.Log
 import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.lock.ScreenLock
 import io.github.mateof.couto.monitor.MonitorService
-
-sealed interface ReleaseResult {
-    data object Released : ReleaseResult
-    data class StillSuspended(val packages: Set<String>) : ReleaseResult
-}
+import io.github.mateof.couto.monitor.WatchdogJob
 
 class DeviceRelease(private val context: Context) {
     private val owner = DeviceOwner(context)
+    private val suspender = PackageSuspender(context)
 
-    fun run(): ReleaseResult {
-        ScreenLock(context).deactivate()
+    fun run(): List<String> = runEveryStep(
+        steps(),
+        onFailure = { step, error -> Log.e("CoutoRelease", "Could not undo $step", error) },
+    )
 
-        val stillSuspended = PackageSuspender(context).resumeAll()
-        if (stillSuspended.isNotEmpty()) return ReleaseResult.StillSuspended(stillSuspended)
+    private fun steps(): List<ReleaseStep> =
+        listOf(
+            ReleaseStep("monitor") { MonitorService.stop(context) },
+            ReleaseStep("watchdog") { WatchdogJob.cancel(context) },
+            ReleaseStep("screen_lock") { ScreenLock(context).deactivate() },
+        ) +
+            suspender.suspended().map { app -> ReleaseStep(app) { resume(app) } } +
+            BaseRestrictions(context).releaseSteps() +
+            ReleaseStep("device_owner", ::clearDeviceOwner)
 
-        BaseRestrictions(context).clear()
-        MonitorService.stop(context)
-        clearDeviceOwner()
-        return ReleaseResult.Released
+    private fun resume(app: String) {
+        check(suspender.setSuspended(setOf(app), false).isEmpty()) { "$app is still suspended" }
     }
 
     @Suppress("DEPRECATION")

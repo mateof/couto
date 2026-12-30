@@ -6,12 +6,21 @@ Couto no recoge ni envía datos. No tiene permiso de acceso a internet.
 
 | Permiso | Para qué se usa |
 |---|---|
-| Administrador del dispositivo | Impedir la desinstalación y aplicar los límites cuando existan |
-| Ver las aplicaciones instaladas | Reconocer las que nunca se bloquean y reactivar las suspendidas al liberar el móvil |
-| Notificaciones | Mostrar que Couto está activo. Couto se lo concede a sí mismo al preparar el móvil |
+| Administrador del dispositivo | Impedir la desinstalación y aplicar los límites |
+| Acceso al uso | Saber qué aplicación está abierta y cuánto tiempo, para los límites diarios. No ve lo que se hace dentro |
+| Ver las aplicaciones instaladas | Aplicar las reglas, detectar las nuevas y reconocer las que nunca se bloquean |
+| Estado del teléfono | Saber si hay una llamada en curso, para poder volver a ella desde el bloqueo. No lee el número ni el historial. Couto se lo concede a sí mismo |
+| Notificaciones | Mostrar que Couto está activo y avisar del tiempo que queda. Couto se lo concede a sí mismo al preparar el móvil |
 | Servicio en primer plano y arranque | Seguir activo después de reiniciar |
 
-Los datos de Couto quedan fuera de las copias de seguridad de Android.
+## Qué se guarda en el móvil
+
+- Las reglas, los bloqueos y el tiempo extra.
+- El tiempo de uso de hoy, total y por aplicación.
+- Los últimos 200 avisos: intentos de PIN fallidos, aplicaciones nuevas, desbloqueos con PIN (motivo, duración y hora) y problemas de Couto.
+- El PIN y el código de recuperación, solo como resumen criptográfico (PBKDF2). No se pueden leer.
+
+Todo queda en el almacenamiento privado de Couto y fuera de las copias de seguridad de Android. Se borra al liberar el móvil. La pantalla «Qué ven mis padres» lo explica a quien usa el móvil.
 
 ## Lo que Couto nunca hará
 
@@ -26,7 +35,6 @@ Nada de esto existe todavía. Este documento se actualizará antes de publicarlo
 
 - Enviar a la familia el tiempo de uso, las aplicaciones instaladas, la batería, la conexión y las peticiones de más tiempo.
 - Enviar la ubicación, solo si se activa y con una notificación visible.
-- Una pantalla que explique en el propio móvil qué ve la familia.
 
 ### Trebello
 

@@ -24,6 +24,15 @@ private val LightColors = lightColorScheme(
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF161D1D),
     onSurfaceVariant = Color(0xFF4F5B5B),
+    secondaryContainer = Color(0xFFDDF0EF),
+    onSecondaryContainer = Color(0xFF00494B),
+    surfaceVariant = Color(0xFFE6EDEC),
+    surfaceContainerHigh = Color(0xFFFFFFFF),
+    surfaceContainerHighest = Color(0xFFE6EDEC),
+    outline = Color(0xFF6B7978),
+    outlineVariant = Color(0xFFD3DDDC),
+    error = Color(0xFFC50220),
+    onError = Color(0xFFFFFFFF),
 )
 
 private val DarkColors = darkColorScheme(
@@ -36,9 +45,19 @@ private val DarkColors = darkColorScheme(
     surface = Color(0xFF1A2121),
     onSurface = Color(0xFFE6EDEC),
     onSurfaceVariant = Color(0xFFA9B6B5),
+    secondaryContainer = Color(0xFF15393A),
+    onSecondaryContainer = Color(0xFFBFE8E6),
+    surfaceVariant = Color(0xFF2A3333),
+    surfaceContainerHigh = Color(0xFF1A2121),
+    surfaceContainerHighest = Color(0xFF2A3333),
+    outline = Color(0xFF879594),
+    outlineVariant = Color(0xFF364140),
+    error = Color(0xFFFD736D),
+    onError = Color(0xFF410006),
 )
 
 private val CoutoTypography = Typography(
+    displaySmall = TextStyle(fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold),
     headlineSmall = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
     titleMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
     bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),

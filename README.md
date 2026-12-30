@@ -4,23 +4,31 @@
 
 Control parental para Android que la familia gestiona desde [Trebello](docs/PRIVACY.md#trebello). «Poñer couto» es poner límites en gallego.
 
-> **Estado: en desarrollo.** Esta versión solo prepara el móvil y comprueba que Couto es su administrador. Todavía no aplica límites. No la instales en el móvil de tu hija o hijo.
+> **Estado: en desarrollo.** Couto ya aplica límites en el propio móvil, sin conexión. Todavía no se gestiona desde Trebello y solo se ha probado en un emulador con Android 16.
 
 ## Qué hace hoy
 
 - Se instala como administrador del dispositivo (*Device Owner*), sin root. Así no se puede desinstalar desde el móvil.
-- Muestra si el móvil está preparado, en castellano, gallego e inglés.
-- Mantiene un servicio con una notificación visible, también después de reiniciar.
-
-El código ya incluye la suspensión de aplicaciones, la pantalla de bloqueo y la liberación del móvil, pero en esta versión solo se pueden usar desde la variante de desarrollo.
+- Límite diario total y por aplicación, con valores distintos para el fin de semana. Avisa cuando quedan 5 minutos y 1 minuto.
+- Horarios de descanso y de escuela, con las aplicaciones que elijas permitidas.
+- Bloqueo del móvil hasta que lo desbloquees o hasta una hora. Las llamadas de emergencia siguen disponibles.
+- Tiempo extra para hoy, para todo o para una sola aplicación.
+- Las aplicaciones nuevas quedan bloqueadas hasta que las revises.
+- Panel para padres en el propio móvil, con PIN de 6 a 12 cifras y código de recuperación. Cinco intentos fallidos dejan un aviso y obligan a esperar, como mucho 1 hora.
+- «Desbloquear como administrador» en todas las pantallas de bloqueo. Funciona sin conexión.
+- Pantalla «Qué ven mis padres» para quien usa el móvil.
+- Funciona sin conexión y después de reiniciar, en castellano, gallego e inglés.
 
 ## Previsto
 
-- Límite diario total y por aplicación, y horarios.
-- PIN para padres y aviso por intentos fallidos.
 - Gestión de varios dispositivos desde una app de Trebello.
 - Bloqueo remoto, petición de más tiempo, ubicación y mensajes.
 - Actualización automática desde las versiones publicadas.
+
+## Límites conocidos
+
+- Android no deja bloquear algunas aplicaciones del sistema, como Google Play Store. Couto lo indica en los avisos. Lo que se instale desde ella queda bloqueado hasta que lo revises.
+- Si la aplicación falla tres veces en 5 minutos, suelta la pantalla de bloqueo durante 30 minutos para no dejar el móvil inservible. Las demás restricciones siguen y queda un aviso.
 
 ## Lo que Couto no hará
 
@@ -53,7 +61,20 @@ La variante de desarrollo acepta órdenes por `adb`. Ninguna otra aplicación pu
 adb shell am broadcast -a lock -n io.github.mateof.couto/.debug.DebugCommandReceiver
 ```
 
-Órdenes: `status`, `essentials`, `suspend` y `resume` (con `--es packages uno,dos`), `restrict`, `lock`, `unlock` y `release`. Con `--ei delaySeconds 10` se retrasan. El resultado sale en `adb logcat -s CoutoDebug`.
+| Orden | Parámetros |
+|---|---|
+| `state`, `snapshot`, `notices`, `essentials`, `controllable` | |
+| `setup` | `--es pin 123456 --es code ABCD-EFGH-JKLM-NPQR` |
+| `total` | `--ei minutes 60` |
+| `limit` | `--es app paquete --ei minutes 30` |
+| `access` | `--es app paquete --es access ALWAYS`, `ALLOWED` o `BLOCKED` |
+| `schedule` | `--es start 22:00 --es end 07:00 --es app uno,dos` |
+| `extra` | `--ei minutes 15`, y `--es app paquete` si es para una sola |
+| `receive-lock` | `--es id identificador` |
+| `rules-clear`, `lock`, `unlock`, `release`, `crash` | |
+| `abandon` | Deja de ser administrador sin deshacer nada. Solo para pruebas |
+
+Con `--ei delaySeconds 10` se retrasan. El resultado sale en `adb logcat -s CoutoDebug`.
 
 Las versiones se publican solas al mezclar en `main`: [docs/RELEASING.md](docs/RELEASING.md).
 

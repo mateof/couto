@@ -1,0 +1,60 @@
+package io.github.mateof.couto.apps
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
+import io.github.mateof.couto.policy.EssentialPackages
+
+class AppCatalog(private val context: Context) {
+    private val packageManager = context.packageManager
+    private val essentialPackages = EssentialPackages(context)
+
+    @Volatile
+    var essential: Set<String> = emptySet()
+        private set
+
+    @Volatile
+    var launchers: Set<String> = emptySet()
+        private set
+
+    @Volatile
+    var controllable: Set<String> = emptySet()
+        private set
+
+    fun refresh() {
+        launchers = essentialPackages.launchers()
+        essential = essentialPackages.resolve()
+        controllable = (withIcon() + installedByUser()) - essential
+    }
+
+    fun label(app: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(app, 0)).toString()
+    } catch (_: PackageManager.NameNotFoundException) {
+        app
+    }
+
+    fun icon(app: String): Drawable = try {
+        packageManager.getApplicationIcon(app)
+    } catch (_: PackageManager.NameNotFoundException) {
+        packageManager.defaultActivityIcon
+    }
+
+    fun countInstalled(): Int = (withIcon() + installedByUser() - context.packageName).size
+
+    fun open(app: String) {
+        packageManager.getLaunchIntentForPackage(app)?.let(context::startActivity)
+    }
+
+    private fun withIcon(): Set<String> {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return packageManager.queryIntentActivities(launcher, 0).map { it.activityInfo.packageName }.toSet()
+    }
+
+    private fun installedByUser(): Set<String> =
+        packageManager.getInstalledApplications(0)
+            .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
+            .map { it.packageName }
+            .toSet()
+}

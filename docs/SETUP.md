@@ -2,7 +2,7 @@
 
 > **Restablecer el móvil borra todo su contenido**: fotos, mensajes, aplicaciones y cuentas. Haz antes una copia de seguridad.
 
-> **La versión publicada todavía no incluye un botón para liberar el móvil.** Una vez preparado, Couto solo se quita restableciéndolo de fábrica desde los Ajustes. Por ahora, úsala solo en un emulador o en un móvil de pruebas.
+> **Guarda el PIN y el código de recuperación fuera del móvil.** Sin ellos no podrás cambiar los límites ni quitar Couto desde el teléfono.
 
 ## Qué necesitas
 
@@ -29,8 +29,22 @@
 
    Debe responder `Success: Device owner set to package io.github.mateof.couto/.admin.AdminReceiver`.
 
-6. Abre Couto. Debe decir «Couto gestiona este móvil».
-7. Desactiva la depuración USB y añade las cuentas que necesites.
+6. Abre Couto y completa el asistente: permite el acceso al uso en los Ajustes, crea un PIN de 6 a 12 cifras y apunta el código de recuperación. Las restricciones se activan al terminar. La versión publicada también desactiva entonces la depuración USB.
+7. Añade las cuentas que necesites.
+8. En «Para padres», elige los límites, los horarios y las aplicaciones.
+
+## Desbloquear sin conexión
+
+Toca «Desbloquear como administrador» en la pantalla de bloqueo y escribe el PIN.
+
+| Opción | Qué hace |
+|---|---|
+| 15 min, 1 h | Pausa el bloqueo, los horarios y los límites. Después vuelven |
+| Hasta el próximo horario | Quita el bloqueo y pausa el resto hasta entonces. Sin horarios, hasta medianoche |
+| Hasta que vuelva a bloquear | Quita lo que bloquea ahora. Los horarios y límites posteriores se aplican |
+| Pausar todas las reglas | No bloquea nada, tampoco las aplicaciones no permitidas, hasta que las reanudes |
+
+Si has olvidado el PIN, toca «He olvidado el PIN» y usa el código de recuperación. Sirve una vez: elegirás otro PIN y tendrás un código nuevo.
 
 ## Si algo falla
 
@@ -42,12 +56,9 @@
 
 ## Quitar Couto
 
-- **Versión publicada:** restablece el móvil de fábrica. Está previsto un botón «Liberar» protegido con PIN.
-- **Variante de desarrollo:** quita las restricciones, reactiva las aplicaciones y deja de ser administrador con esta orden. Después se puede desinstalar.
+1. Abre Couto, entra en «Para padres» y toca «Liberar este móvil». Quita las restricciones, reactiva las aplicaciones, borra los datos de Couto y deja de ser administrador.
+2. Desinstala Couto como cualquier otra aplicación.
 
-  ```bash
-  adb shell am broadcast -a release -n io.github.mateof.couto/.debug.DebugCommandReceiver
-  adb uninstall io.github.mateof.couto
-  ```
+Si Couto avisa de que una aplicación no se pudo reactivar, **no basta con reiniciar ni con desinstalar Couto**. Repite el paso 5 de la preparación, que exige un móvil sin cuentas, completa el asistente y vuelve a liberarlo. La otra salida es restablecer el móvil.
 
 La variante de desarrollo y la publicada tienen el mismo identificador y distinta firma: no se puede instalar una encima de la otra.

@@ -8,8 +8,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.app.admin.DevicePolicyManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -19,14 +21,28 @@ import androidx.core.content.ContextCompat
 import io.github.mateof.couto.MainActivity
 import io.github.mateof.couto.R
 import io.github.mateof.couto.admin.DeviceOwner
+import io.github.mateof.couto.couto
 import io.github.mateof.couto.lock.ScreenLock
+import io.github.mateof.couto.policy.BaseRestrictions
 
 class MonitorService : Service() {
+    private val screenReceiver = receiver { couto.monitor.evaluateSoon() }
+    private val screenOffReceiver = receiver { couto.monitor.save() }
+    private val packageReceiver = receiver { couto.monitor.appsChanged() }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        allowNotifications()
+        grantOwnPermissions()
+        registerReceivers()
+        if (couto.store.state.value.isSetUp) BaseRestrictions(this).apply()
+        WatchdogJob.schedule(this)
+    }
+
+    override fun onDestroy() {
+        listOf(screenReceiver, screenOffReceiver, packageReceiver).forEach(::unregisterReceiver)
+        super.onDestroy()
     }
 
     @SuppressLint("ForegroundServiceType", "InlinedApi")
@@ -39,18 +55,53 @@ class MonitorService : Service() {
         )
         val screenLock = ScreenLock(this)
         if (screenLock.isActive) screenLock.show()
+        couto.monitor.evaluateSoon()
         return START_STICKY
     }
 
-    private fun allowNotifications() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    private fun grantOwnPermissions() {
         val owner = DeviceOwner(this)
-        owner.policies.setPermissionGrantState(
-            owner.admin,
-            packageName,
-            Manifest.permission.POST_NOTIFICATIONS,
-            DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+        ownPermissions().forEach {
+            owner.policies.setPermissionGrantState(
+                owner.admin,
+                packageName,
+                it,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+            )
+        }
+    }
+
+    private fun ownPermissions(): List<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            listOf(Manifest.permission.READ_PHONE_STATE)
+        }
+
+    private fun registerReceivers() {
+        registerReceiver(
+            screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            },
         )
+        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        registerReceiver(
+            packageReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_CHANGED)
+                addDataScheme("package")
+            },
+        )
+    }
+
+    private fun receiver(action: () -> Unit) = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = action()
     }
 
     private fun notification(): Notification {

@@ -17,12 +17,18 @@ class ScreenLock(private val context: Context) {
     val isActive: Boolean
         get() = owner.policies.isLockTaskPermitted(context.packageName)
 
-    fun activate() {
-        val allowed = EssentialPackages(context).callPackages() + context.packageName
-        owner.policies.setLockTaskPackages(owner.admin, allowed.toTypedArray())
+    fun isLockedWith(allowedApps: Set<String>): Boolean =
+        isActive && owner.policies.getLockTaskPackages(owner.admin).toSet() == packagesFor(allowedApps)
+
+    fun activate(allowedApps: Set<String>) {
+        val wasActive = isActive
+        owner.policies.setLockTaskPackages(owner.admin, packagesFor(allowedApps).toTypedArray())
+        if (wasActive) return
         owner.policies.setLockTaskFeatures(
             owner.admin,
-            DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS,
+            DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
+                DevicePolicyManager.LOCK_TASK_FEATURE_HOME or
+                DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD,
         )
         setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
         owner.policies.addPersistentPreferredActivity(owner.admin, homeFilter(), lockActivity)
@@ -43,6 +49,9 @@ class ScreenLock(private val context: Context) {
         setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
         owner.policies.setLockTaskPackages(owner.admin, emptyArray())
     }
+
+    private fun packagesFor(allowedApps: Set<String>): Set<String> =
+        EssentialPackages(context).callPackages() + allowedApps + context.packageName
 
     private fun setLockActivityState(state: Int) {
         context.packageManager.setComponentEnabledSetting(
