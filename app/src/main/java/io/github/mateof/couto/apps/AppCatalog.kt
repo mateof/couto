@@ -23,7 +23,17 @@ class AppCatalog(private val context: Context) {
     var controllable: Set<String> = emptySet()
         private set
 
+    @Volatile
+    var dialers: Set<String> = emptySet()
+        private set
+
+    @Volatile
+    var emergencyDialers: Set<String> = emptySet()
+        private set
+
     fun refresh() {
+        dialers = essentialPackages.dialers()
+        emergencyDialers = essentialPackages.emergencyDialers()
         launchers = essentialPackages.launchers()
         essential = essentialPackages.resolve()
         controllable = (withIcon() + installedByUser()) - essential

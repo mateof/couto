@@ -22,6 +22,45 @@ class NoticeLogTest {
     }
 
     @Test
+    fun `repeating a kind of notice does not push out failed PINs openings nor the full disk`() {
+        val log = log()
+        log.add(NoticeType.PIN_FAILURES)
+        log.addOpening(Opening(LiftedReason.ORDER, UnlockChoice.UntilLockedAgain))
+        log.add(NoticeType.STORAGE_FULL)
+        repeat(200) { log.add(NoticeType.USAGE_ACCESS_LOST) }
+
+        val counts = log().notices.value.groupingBy { it.type }.eachCount()
+
+        assertEquals(
+            mapOf(
+                NoticeType.PIN_FAILURES to 1,
+                NoticeType.OPENED_WITH_PIN to 1,
+                NoticeType.STORAGE_FULL to 1,
+                NoticeType.USAGE_ACCESS_LOST to 20,
+            ),
+            counts,
+        )
+    }
+
+    @Test
+    fun `the log with every quota full fits in its file`() {
+        val log = log()
+        NoticeType.entries.forEach { type -> repeat(type.quota) { log.add(type, "org.example.a.rather.long.package.name.number$it") } }
+
+        assertEquals(NoticeType.entries.sumOf { it.quota }, log().notices.value.size)
+    }
+
+    @Test
+    fun `with a full disk new notices are still saved`() {
+        val log = log()
+        log.add(NoticeType.NEW_APP, "game")
+        test.disk.isFull = true
+        log.add(NoticeType.PIN_FAILURES)
+
+        assertEquals(listOf(NoticeType.NEW_APP, NoticeType.PIN_FAILURES), log().notices.value.map { it.type })
+    }
+
+    @Test
     fun `every reason and length of an opening survives being saved`() {
         val choices = listOf(
             UnlockChoice.For(Duration.ofMinutes(15)),

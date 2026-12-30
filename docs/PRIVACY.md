@@ -19,7 +19,7 @@ Couto no recoge ni envía datos. No tiene permiso de acceso a internet.
 
 - Las reglas, los bloqueos y el tiempo extra.
 - El tiempo de uso de hoy, total y por aplicación.
-- Los últimos 200 avisos: intentos de PIN fallidos, aplicaciones nuevas, desbloqueos con PIN (motivo, duración y hora) y problemas de Couto.
+- Los últimos avisos de cada tipo, 20 como máximo, o 100 si son intentos de PIN fallidos o desbloqueos: intentos de PIN fallidos, aplicaciones nuevas, desbloqueos con PIN (motivo, duración y hora) y problemas de Couto.
 - Las aplicaciones que Couto ha pausado.
 - Una segunda copia de las reglas, del PIN y del código, por si la primera se daña. Si un fichero se daña, se guarda aparte.
 - El PIN y el código de recuperación, solo como resumen criptográfico (PBKDF2). No se pueden leer.

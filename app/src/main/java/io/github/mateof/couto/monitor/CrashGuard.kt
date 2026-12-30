@@ -1,6 +1,7 @@
 package io.github.mateof.couto.monitor
 
 import android.os.Process
+import io.github.mateof.couto.data.Format
 import io.github.mateof.couto.data.Storage
 import io.github.mateof.couto.data.getOrNull
 import io.github.mateof.couto.data.valueOrNull
@@ -15,7 +16,7 @@ class CrashGuard(
     private val releaseLock: () -> Unit,
     private val reportRepeatedFailures: () -> Unit,
 ) {
-    private val file = storage.file("crashes.json", Crashes::toJson, JSONObject::toCrashes)
+    private val file = storage.file("crashes.json", Format(Crashes::toJson, JSONObject::toCrashes))
     private val crashes by lazy { CurrentCrashes(file.read().valueOrNull() ?: Crashes()) }
 
     fun install() {

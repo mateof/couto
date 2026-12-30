@@ -2,6 +2,7 @@ package io.github.mateof.couto.monitor
 
 import io.github.mateof.couto.data.TestStorage
 import io.github.mateof.couto.data.usageFile
+import io.github.mateof.couto.data.valueOrNull
 import io.github.mateof.couto.engine.ActivityChange
 import io.github.mateof.couto.engine.RuleSet
 import java.time.Duration
@@ -86,6 +87,90 @@ class UsageMeterTest {
         assertEquals(Duration.ofSeconds(20), meter.measureAt(30).usage.total)
     }
 
+    private fun turnedOnAgain(seconds: Long) {
+        clock.bootCount++
+        clock.startedAtMillis = start + seconds * 1000
+    }
+
+    private fun playingUntilTheLastSaveAt40() = meter().apply {
+        measureAt(0)
+        opened("video", 10)
+        measureAt(40)
+        save()
+    }
+
+    @Test
+    fun `after a restart the usage not saved is counted from the log and the time turned off is not`() {
+        playingUntilTheLastSaveAt40()
+        log.events += UsageEvent.Power(start + 100_000)
+        turnedOnAgain(seconds = 1_000)
+
+        assertEquals(Duration.ofSeconds(90), meter().measureAt(1_010).usage.apps["video"])
+    }
+
+    @Test
+    fun `an app opened and never closed before the restart does not count afterwards`() {
+        playingUntilTheLastSaveAt40()
+        log.events += UsageEvent.Power(start + 100_000)
+        turnedOnAgain(seconds = 1_000)
+        val meter = meter()
+        meter.measureAt(1_010)
+
+        val later = meter.measureAt(2_000)
+
+        assertEquals(emptySet<String>(), later.visible)
+        assertEquals(Duration.ofSeconds(90), later.usage.total)
+    }
+
+    @Test
+    fun `apps used after the restart count too`() {
+        playingUntilTheLastSaveAt40()
+        log.events += UsageEvent.Power(start + 100_000)
+        turnedOnAgain(seconds = 1_000)
+        opened("video", 1_020)
+
+        assertEquals(Duration.ofSeconds(100), meter().measureAt(1_030).usage.apps["video"])
+    }
+
+    @Test
+    fun `with two restarts since the last save the time turned off between them does not count`() {
+        playingUntilTheLastSaveAt40()
+        log.events += UsageEvent.Power(start + 100_000)
+        log.events += UsageEvent.Power(start + 500_000)
+        opened("chat", 510)
+        log.events += UsageEvent.Power(start + 520_000)
+        turnedOnAgain(seconds = 1_000)
+
+        val usage = meter().measureAt(1_010).usage
+
+        assertEquals(Duration.ofSeconds(90), usage.apps["video"])
+        assertEquals(Duration.ofSeconds(100), usage.total)
+    }
+
+    @Test
+    fun `when Android could not write the shutdown nothing opened before stays open`() {
+        playingUntilTheLastSaveAt40()
+        turnedOnAgain(seconds = 1_000)
+        val meter = meter()
+        val measured = meter.measureAt(1_010)
+
+        assertEquals(emptySet<String>(), measured.visible)
+        assertEquals(measured.usage.total, meter.measureAt(2_000).usage.total)
+    }
+
+    @Test
+    fun `with a full disk the usage is still saved`() {
+        val meter = meter()
+        meter.measureAt(0)
+        meter.save()
+        test.disk.isFull = true
+        opened("video", 10)
+        meter.measureAt(40)
+        meter.save()
+
+        assertEquals(Duration.ofSeconds(30), test.open().usageFile().read().valueOrNull()?.usage?.total)
+    }
+
     @Test
     fun `the usage survives the end of the process`() {
         meter().apply {
@@ -109,7 +194,9 @@ private class TestLog : UsageLog {
 private class TestClock : DeviceClock {
     override var wallMillis = LocalDate.of(2026, 3, 10).atTime(17, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     override val offsetMillis = 0L
-    override val elapsedMillis = 60_000L
-    override val bootCount = 1
+    var startedAtMillis = wallMillis - 60_000
+    override val elapsedMillis: Long
+        get() = wallMillis - startedAtMillis
+    override var bootCount = 1
     override val isScreenOn = true
 }

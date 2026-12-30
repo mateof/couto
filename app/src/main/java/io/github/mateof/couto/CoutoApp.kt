@@ -4,21 +4,30 @@ import android.app.Application
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
+import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.apps.AppCatalog
 import io.github.mateof.couto.data.NoticeLog
 import io.github.mateof.couto.data.NoticeType
 import io.github.mateof.couto.data.ReleaseReport
+import io.github.mateof.couto.data.ReleaseStatus
 import io.github.mateof.couto.data.StateStore
 import io.github.mateof.couto.data.Storage
+import io.github.mateof.couto.data.statusAfterInterruption
 import io.github.mateof.couto.data.suspendedApps
+import io.github.mateof.couto.data.valueOrNull
 import io.github.mateof.couto.lock.ScreenLock
 import io.github.mateof.couto.monitor.CrashGuard
 import io.github.mateof.couto.monitor.DeviceMonitor
 import io.github.mateof.couto.monitor.TimeSource
 import io.github.mateof.couto.policy.AppSuspender
 import io.github.mateof.couto.policy.BaseRestrictions
-import io.github.mateof.couto.policy.DeviceRoles
+import io.github.mateof.couto.policy.DialerRole
+import io.github.mateof.couto.policy.HomeRole
+import io.github.mateof.couto.policy.KeyboardRole
 import io.github.mateof.couto.policy.PackageSuspender
+import io.github.mateof.couto.policy.RoleFallback
+import io.github.mateof.couto.policy.RoleKeeper
 import io.github.mateof.couto.security.BootTime
 import io.github.mateof.couto.security.PinVault
 import java.time.Duration
@@ -26,6 +35,7 @@ import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asExecutor
 
 open class CoutoApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -37,7 +47,17 @@ open class CoutoApp : Application() {
     val catalog by lazy { AppCatalog(this) }
     val suspender by lazy { createSuspender() }
     val suspendedApps by lazy { storage.suspendedApps() }
-    val roles by lazy { DeviceRoles(this) }
+    val roles: RoleFallback by lazy {
+        RoleKeeper(
+            keyboard = KeyboardRole(this),
+            dialer = DialerRole(this),
+            launcher = HomeRole(this),
+            background = Dispatchers.IO.asExecutor(),
+            elapsedMillis = SystemClock::elapsedRealtime,
+            onChanged = { monitor.evaluateSoon() },
+            onFailure = { Log.e("CoutoRoles", "Android did not change a default app", it) },
+        )
+    }
     val pinVault by lazy { PinVault(storage, ::bootTime) { notices.add(NoticeType.PIN_FAILURES) } }
     val monitor by lazy { DeviceMonitor(this, crashGuard) }
 
@@ -53,6 +73,7 @@ open class CoutoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         crashGuard.install()
+        if (releaseReport.wasInterrupted) recoverInterruptedRelease()
     }
 
     fun forgetEverything() {
@@ -61,6 +82,14 @@ open class CoutoApp : Application() {
         notices.clear()
         store.clear()
         storage.clear()
+    }
+
+    private fun recoverInterruptedRelease() {
+        val status = statusAfterInterruption(DeviceOwner(this).isActive) {
+            suspendedApps.read().valueOrNull().orEmpty().filter(suspender::isSuspended).toSet()
+        }
+        if (status == ReleaseStatus.None) notices.add(NoticeType.RELEASE_INTERRUPTED) else forgetEverything()
+        releaseReport.show(status)
     }
 
     protected open fun createSuspender(): AppSuspender = PackageSuspender(this)

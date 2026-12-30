@@ -1,49 +1,73 @@
 package io.github.mateof.couto.data
 
-import java.io.File
+import java.io.IOException
+import org.json.JSONException
 import org.json.JSONObject
 
 sealed interface Stored<out T> {
     data object Missing : Stored<Nothing>
     data object Damaged : Stored<Nothing>
     data class Valid<T>(val value: T) : Stored<T>
+    data class Newer<T>(val readable: T?) : Stored<T>
 }
 
-fun <T : Any> Stored<T>.valueOrNull(): T? = (this as? Stored.Valid)?.value
+fun <T : Any> Stored<T>.valueOrNull(): T? = when (this) {
+    is Stored.Valid -> value
+    is Stored.Newer -> readable
+    Stored.Missing, Stored.Damaged -> null
+}
+
+class Format<T : Any>(
+    val encode: (T) -> JSONObject,
+    val decode: (JSONObject) -> T,
+    val migrations: List<(JSONObject) -> JSONObject> = emptyList(),
+) {
+    val version = migrations.size + 1
+}
 
 class StoredFile<T : Any> internal constructor(
     private val name: String,
-    private val copies: List<File>,
-    private val encode: (T) -> JSONObject,
-    private val decode: (JSONObject) -> T,
+    private val copies: List<Medium>,
+    private val format: Format<T>,
     private val storage: Storage,
 ) {
     @Volatile
     private var unsaved: T? = null
 
+    @Volatile
+    private var isNewer = false
+    private var isInspected = false
+
     val hasUnsavedChanges: Boolean
-        get() = unsaved != null
+        get() = unsaved != null && !isNewer
 
     @Synchronized
     fun read(): Stored<T> {
-        unsaved?.let { return Stored.Valid(it) }
-        val existing = copies.filter(File::exists)
+        unsaved?.let { return if (isNewer) Stored.Newer(it) else Stored.Valid(it) }
+        val existing = copies.filter(Medium::exists)
+        isInspected = true
         if (existing.isEmpty()) return Stored.Missing
-        val decoded = existing.associateWith(::decodeOrNull)
-        val value = decoded.values.firstNotNullOfOrNull { it }
-        val unreadable = decoded.filterValues { it == null }.keys
-        unreadable.forEach(::setAside)
-        if (unreadable.isNotEmpty()) storage.reportDamaged(DamagedFile(name, wasRecovered = value != null))
-        if (value == null) return Stored.Damaged
-        if (existing.size < copies.size || unreadable.isNotEmpty()) save(value)
-        return Stored.Valid(value)
+        val decoded = existing.associateWith(::decode)
+        decoded.values.filterIsInstance<Stored.Newer<T>>().firstOrNull()?.let { return keepNewer(it) }
+        val valid = decoded.values.filterIsInstance<Stored.Valid<T>>().firstOrNull()
+        val unreadable = decoded.filterValues { it is Stored.Damaged }.keys
+        unreadable.forEach(Medium::setAside)
+        if (unreadable.isNotEmpty()) storage.reportDamaged(DamagedFile(name, wasRecovered = valid != null))
+        if (valid == null) return Stored.Damaged
+        if (existing.size < copies.size || unreadable.isNotEmpty()) save(valid.value)
+        return valid
     }
 
     @Synchronized
     fun save(value: T): Boolean {
-        val content = encode(value).toString().encodeToByteArray()
-        val isMainSaved = storage.tryToWrite(copies.first(), content)
-        val areAllSaved = isMainSaved && copies.drop(1).all { storage.tryToWrite(it, content) }
+        if (!isInspected) read()
+        if (isNewer) {
+            unsaved = value
+            return false
+        }
+        val content = format.encode(value).put(VERSION, format.version).toString().encodeToByteArray()
+        val isMainSaved = copies.first().write(content)
+        val areAllSaved = isMainSaved && copies.drop(1).all { it.write(content) }
         unsaved = value.takeUnless { areAllSaved }
         storage.updateUnsaved()
         return isMainSaved
@@ -51,26 +75,48 @@ class StoredFile<T : Any> internal constructor(
 
     @Synchronized
     fun saveUnsaved() {
-        unsaved?.let(::save)
+        if (!isNewer) unsaved?.let(::save)
     }
 
     @Synchronized
     fun delete() {
         unsaved = null
-        copies.flatMap { listOf(it, damagedCopy(it)) }.forEach(File::delete)
+        isNewer = false
+        copies.forEach(Medium::delete)
     }
 
-    private fun decodeOrNull(file: File): T? = try {
-        decode(JSONObject(file.readBytes().decodeToString()))
+    private fun keepNewer(stored: Stored.Newer<T>): Stored<T> {
+        isNewer = true
+        unsaved = stored.readable
+        storage.reportNewer()
+        return stored
+    }
+
+    private fun decode(medium: Medium): Stored<T> {
+        val json = try {
+            JSONObject(medium.read()?.decodeToString() ?: return Stored.Damaged)
+        } catch (_: IOException) {
+            return Stored.Damaged
+        } catch (_: JSONException) {
+            return Stored.Damaged
+        }
+        val version = json.optInt(VERSION, FIRST_VERSION)
+        if (version > format.version) return Stored.Newer(decodeOrNull(json))
+        if (version < FIRST_VERSION) return Stored.Damaged
+        val migrate = { format.migrations.drop(version - FIRST_VERSION).fold(json) { old, migration -> migration(old) } }
+        return decodeOrNull(migrate)?.let { Stored.Valid(it) } ?: Stored.Damaged
+    }
+
+    private fun decodeOrNull(json: JSONObject): T? = decodeOrNull { json }
+
+    private fun decodeOrNull(json: () -> JSONObject): T? = try {
+        format.decode(json())
     } catch (_: Exception) {
         null
     }
 
-    private fun setAside(file: File) {
-        val aside = damagedCopy(file)
-        aside.delete()
-        file.renameTo(aside)
+    private companion object {
+        const val VERSION = "version"
+        const val FIRST_VERSION = 1
     }
-
-    private fun damagedCopy(file: File) = File(file.path + ".damaged")
 }

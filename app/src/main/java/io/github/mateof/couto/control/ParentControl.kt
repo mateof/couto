@@ -81,6 +81,7 @@ class ParentControl(private val context: Context) {
     }
 
     fun release(leavePausedApps: Boolean = false) {
+        if (app.releaseReport.isRunning) return
         app.releaseReport.show(ReleaseStatus.Running)
         app.scope.launch(app.monitor.dispatcher) {
             when (val result = deviceRelease().run(leavePausedApps)) {
@@ -90,7 +91,7 @@ class ParentControl(private val context: Context) {
                 }
                 is ReleaseResult.Released -> {
                     app.forgetEverything()
-                    app.releaseReport.show(ReleaseStatus.Done(result.pausedApps, result.failedSteps.toSet()))
+                    app.releaseReport.show(ReleaseStatus.Done(result.pausedApps, result.pausedByOthers, result.failedSteps.toSet()))
                 }
             }
         }
@@ -103,11 +104,12 @@ class ParentControl(private val context: Context) {
         suspendedByCouto = { app.suspendedApps.read().valueOrNull().orEmpty() },
         steps = {
             listOf(
-                ReleaseStep("monitor") { MonitorService.stop(context) },
-                ReleaseStep("watchdog") { WatchdogJob.cancel(context) },
                 ReleaseStep("screen_lock") { ScreenLock(context).deactivate() },
                 ReleaseStep("launcher") { app.roles.releaseLauncher() },
-            ) + BaseRestrictions(context).releaseSteps()
+            ) + BaseRestrictions(context).releaseSteps() + listOf(
+                ReleaseStep("watchdog") { WatchdogJob.cancel(context) },
+                ReleaseStep("monitor") { MonitorService.stop(context) },
+            )
         },
         clearDeviceOwner = ::clearDeviceOwner,
         onFailure = { step, error -> Log.e("CoutoRelease", "Could not undo $step", error) },

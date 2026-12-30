@@ -54,7 +54,9 @@ Si has olvidado el PIN, toca «He olvidado el PIN» y usa el código de recupera
 | `there are already several users on the device` | Quita los demás usuarios y perfiles |
 | Couto dice «Falta preparar este móvil» | Repite el paso 5 y lee la respuesta |
 | «Couto no puede contar el tiempo» | Toca «Abrir Ajustes» y permite el acceso al uso. Las aplicaciones con límite se liberan al momento |
-| «No queda espacio» | Libera espacio. Las reglas siguen aplicándose, pero los últimos cambios se pierden si el móvil se reinicia antes |
+| «No queda espacio» | Libera espacio. Las reglas siguen aplicándose, pero los últimos cambios de reglas se pierden si el móvil se reinicia antes. El tiempo de uso, los avisos y los intentos de PIN sí se guardan |
+| «Los datos son de una versión más nueva de Couto» | Instala la última versión. Hasta entonces, los cambios se pierden al reiniciar |
+| «La liberación se cortó» | Couto sigue activo. Vuelve a liberar el móvil |
 | «Couto no ha podido leer sus reglas» | Desbloquea con el PIN y vuelve a crear los límites y los horarios |
 | «No se puede leer el PIN» | Usa el código de recuperación. Si tampoco se puede leer, restablece el móvil desde el menú de recuperación |
 
@@ -64,6 +66,8 @@ Si has olvidado el PIN, toca «He olvidado el PIN» y usa el código de recupera
 2. Desinstala Couto como cualquier otra aplicación.
 
 Si alguna aplicación no se reactiva, Couto se detiene antes de quitar nada, conserva el PIN y las reglas y muestra cuáles faltan. Toca «Reintentar».
+
+Si una aplicación sigue en pausa por otra, como Bienestar digital, Couto termina y te dice cuál es. Reactívala desde esa otra.
 
 «Liberar igualmente» termina y las deja en pausa. Después **no basta con reiniciar ni con desinstalar Couto**. Repite el paso 5 de la preparación, que exige un móvil sin cuentas, completa el asistente y vuelve a liberarlo. La otra salida es restablecer el móvil.
 

@@ -152,7 +152,7 @@
     <string name="still_paused">Sigue en pausa</string>
     <string name="release_anyway">Liberar igualmente</string>
     <string name="release_anyway_title">¿Dejar estas aplicaciones en pausa?</string>
-    <string name="release_anyway_text">Se quedarán en pausa sin remedio, aunque desinstales Couto: %1$s</string>
+    <string name="release_anyway_text">Se quedarán en pausa aunque desinstales Couto: %1$s</string>
     <string name="releasing_title">Liberando el móvil</string>
     <string name="releasing_text">Tarda unos segundos.</string>
     <string name="released_paused_apps">Siguen en pausa: %1$s</string>
@@ -242,4 +242,10 @@
         <item quantity="many">%1$d aplicaciones nuevas por revisar</item>
         <item quantity="other">%1$d aplicaciones nuevas por revisar</item>
     </plurals>
+    <string name="notice_role_not_changed">Android no ha dejado sustituir %1$s como teclado, teléfono o inicio. Su tiempo sigue contando</string>
+    <string name="notice_step_failed">Android ha rechazado una operación de Couto. Se volverá a intentar</string>
+    <string name="notice_release_interrupted">La liberación se cortó. Couto sigue activo: vuelve a liberar el móvil</string>
+    <string name="released_paused_by_others">Otra aplicación mantiene en pausa: %1$s. Puedes reactivarlas desde ella, por ejemplo Bienestar digital.</string>
+    <string name="newer_data_title">Los datos son de una versión más nueva de Couto</string>
+    <string name="newer_data_text">Actualiza Couto. Hasta entonces no se guardan los cambios.</string>
 </resources>

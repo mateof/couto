@@ -81,7 +81,15 @@ fun LockScreen(
 }
 
 @Composable
-fun LimitScreen(app: String, reason: BlockReason?, rules: RuleSet, snapshot: DeviceSnapshot?, onClose: () -> Unit, onUnlock: () -> Unit) {
+fun LimitScreen(
+    app: String,
+    reason: BlockReason?,
+    rules: RuleSet,
+    snapshot: DeviceSnapshot?,
+    onClose: () -> Unit,
+    onEmergencyCall: (() -> Unit)?,
+    onUnlock: () -> Unit,
+) {
     Notice(
         icon = R.drawable.ic_clock,
         title = limitTitle(app, reason),
@@ -89,6 +97,7 @@ fun LimitScreen(app: String, reason: BlockReason?, rules: RuleSet, snapshot: Dev
         actions = {
             if (reason == BlockReason.NO_USAGE_ACCESS) UsageAccessButton()
             PrimaryButton(stringResource(R.string.back_home), onClick = onClose)
+            if (onEmergencyCall != null) SecondaryButton(stringResource(R.string.lock_emergency), onClick = onEmergencyCall)
             TextButton(onClick = onUnlock, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.unlock_as_admin), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
             }

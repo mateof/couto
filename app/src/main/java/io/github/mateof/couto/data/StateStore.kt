@@ -9,7 +9,7 @@ import org.json.JSONObject
 const val RULES_LOST_LOCK_ID = "rules-lost"
 
 class StateStore(storage: Storage, private val wasSetUp: () -> Boolean) {
-    private val file = storage.file("state.json", LocalState::toJson, JSONObject::toLocalState, hasBackup = true)
+    private val file = storage.file("state.json", Format(LocalState::toJson, JSONObject::toLocalState), hasBackup = true)
     private val current = MutableStateFlow(load())
 
     val state: StateFlow<LocalState> = current.asStateFlow()
@@ -29,8 +29,10 @@ class StateStore(storage: Storage, private val wasSetUp: () -> Boolean) {
     }
 
     private fun load(): LocalState {
-        val saved = file.read().valueOrNull()
-        if (saved?.isSetUp == true || !wasSetUp()) return saved ?: LocalState()
+        val stored = file.read()
+        val saved = stored.valueOrNull()
+        if (saved?.isSetUp == true) return saved
+        if (stored !is Stored.Newer && !wasSetUp()) return saved ?: LocalState()
         return LocalState(isSetUp = true, lock = LockOrder(RULES_LOST_LOCK_ID), areRulesLost = true).also(file::save)
     }
 }

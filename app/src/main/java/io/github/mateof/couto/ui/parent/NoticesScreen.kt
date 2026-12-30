@@ -63,6 +63,10 @@ private fun noticeText(notice: Notice): String {
         NoticeType.DATA_RECOVERED -> stringResource(R.string.notice_data_recovered)
         NoticeType.DATA_LOST -> stringResource(R.string.notice_data_lost)
         NoticeType.RULES_LOST -> stringResource(R.string.rules_lost_title)
+        NoticeType.ROLE_NOT_CHANGED -> stringResource(R.string.notice_role_not_changed, app)
+        NoticeType.STEP_FAILED -> stringResource(R.string.notice_step_failed)
+        NoticeType.RELEASE_INTERRUPTED -> stringResource(R.string.notice_release_interrupted)
+        NoticeType.NEWER_DATA -> stringResource(R.string.newer_data_title)
     }
 }
 

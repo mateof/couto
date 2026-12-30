@@ -41,9 +41,43 @@ class PinVaultTest {
     }
 
     @Test
-    fun `with a full disk the right PIN opens and every failure makes wait`() {
-        val vault = savedVault()
+    fun `with a full disk failures are still counted after the end of the process`() {
+        savedVault()
         test.disk.isFull = true
+
+        assertEquals(PinResult.Wrong(4), vault().verify("111111"))
+        assertEquals(PinResult.Wrong(3), vault().verify("111111"))
+        assertEquals(PinResult.Correct, vault().verify("482913"))
+    }
+
+    @Test
+    fun `when starting without being able to write the PIN waits and the recovery code opens`() {
+        savedVault()
+        test.disk.isReadOnly = true
+        val vault = vault()
+
+        assertEquals(PinResult.Locked(Duration.ofSeconds(30)), vault.verify("482913"))
+        assertEquals(CodeResult.CORRECT, vault.checkRecoveryCode("ABCD-EFGH-JKMN-PQRS"))
+        elapsed += Duration.ofSeconds(30)
+        assertEquals(PinResult.Correct, vault.verify("482913"))
+    }
+
+    @Test
+    fun `an attempt cut while being written keeps the earlier count`() {
+        savedVault()
+        repeat(2) { vault().verify("111111") }
+        val vault = vault().apply { lockRemaining() }
+        test.disk.cutAfterBytes = 15
+        vault.verify("111111")
+        test.disk.cutAfterBytes = null
+
+        assertEquals(PinResult.Wrong(2), vault().verify("111111"))
+    }
+
+    @Test
+    fun `when attempts cannot be written the right PIN opens and every failure makes wait`() {
+        val vault = savedVault()
+        test.disk.isReadOnly = true
 
         assertEquals(PinResult.Correct, vault.verify("482913"))
         assertEquals(PinResult.Locked(Duration.ofSeconds(30)), vault.verify("111111"))
@@ -82,7 +116,7 @@ class PinVaultTest {
     @Test
     fun `a damaged count of attempts leaves only one before waiting`() {
         savedVault()
-        test.damage("attempts.json", test.main)
+        test.damage("attempts.json.slots", test.main)
 
         assertEquals(PinResult.Locked(Duration.ofSeconds(30)), vault().verify("111111"))
     }

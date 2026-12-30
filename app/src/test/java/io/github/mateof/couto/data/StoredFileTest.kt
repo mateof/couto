@@ -10,8 +10,11 @@ import org.junit.Test
 class StoredFileTest {
     private val test = TestStorage()
 
+    private val format = Format<String>({ JSONObject().put("word", it) }, { it.getString("word") })
+    private val secondFormat = Format(format.encode, format.decode, listOf { old -> old.put("word", old.getString("text")) })
+
     private fun Storage.words(hasBackup: Boolean = false) =
-        file("words.json", { JSONObject().put("word", it) }, { it.getString("word") }, hasBackup)
+        file("words.json", format, hasBackup)
 
     @Test
     fun `a file that was never written is missing and not damaged`() {
@@ -40,7 +43,7 @@ class StoredFileTest {
 
             assertEquals(Stored.Valid("kept"), storage.words(hasBackup = true).read())
             assertEquals(listOf(DamagedFile("words.json", wasRecovered = true)), storage.takeDamagedFiles())
-            assertEquals("{\"word\":\"kept\"}", File(directory, "words.json").readText())
+            assertEquals("kept", JSONObject(File(directory, "words.json").readText()).getString("word"))
         }
     }
 
@@ -61,6 +64,49 @@ class StoredFileTest {
 
         assertFalse(storage.hasUnsavedChanges.value)
         assertEquals(Stored.Valid("new"), test.open().words(hasBackup = true).read())
+    }
+
+    @Test
+    fun `a file without version is the first one and goes through every migration`() {
+        test.damage("words.json", test.main, content = "{\"text\":\"old\"}")
+
+        assertEquals(Stored.Valid("old"), test.open().file("words.json", secondFormat).read())
+    }
+
+    @Test
+    fun `a saved file carries its version so it is not migrated twice`() {
+        test.open().file("words.json", secondFormat).save("new")
+
+        assertEquals(2, JSONObject(File(test.main, "words.json").readText()).getInt("version"))
+        assertEquals(Stored.Valid("new"), test.open().file("words.json", secondFormat).read())
+    }
+
+    @Test
+    fun `a file from a newer version is read but never written nor set aside`() {
+        listOf("{\"version\":9,\"word\":\"kept\"}" to "kept", "{\"version\":9,\"phrase\":\"kept\"}" to null).forEach { (content, readable) ->
+            test.damage("words.json", test.main, test.backup, content = content)
+            val storage = test.open()
+            val words = storage.words(hasBackup = true)
+
+            assertEquals(Stored.Newer(readable), words.read())
+            assertFalse(words.save("changed"))
+            storage.saveUnsaved()
+
+            assertEquals(Stored.Newer("changed"), words.read())
+            assertTrue(storage.hasNewerData.value)
+            assertFalse(storage.hasUnsavedChanges.value)
+            assertEquals(emptyList<DamagedFile>(), storage.takeDamagedFiles())
+            listOf(test.main, test.backup).forEach { assertEquals(content, File(it, "words.json").readText()) }
+        }
+    }
+
+    @Test
+    fun `saving before reading does not overwrite a newer file either`() {
+        val content = "{\"version\":9,\"word\":\"kept\"}"
+        test.damage("words.json", test.main, content = content)
+
+        assertFalse(test.open().words().save("changed"))
+        assertEquals(content, File(test.main, "words.json").readText())
     }
 
     @Test
@@ -100,6 +146,8 @@ private class DiskFullWhile(private val isFull: () -> Boolean) : Disk {
         disk.isFull = isFull()
         disk.write(file, content)
     }
+
+    override fun overwrite(file: File, position: Long, content: ByteArray) = disk.overwrite(file, position, content)
 
     override fun freeBytes(directory: File): Long = 0
 }

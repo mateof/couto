@@ -35,7 +35,8 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Ninguna aplicación puede dibujar ventanas flotantes sobre las demás. Los avisos y los mensajes emergentes normales funcionan.
 - Durante un bloqueo, una aplicación permitida no puede abrir otras que no lo estén, tampoco los Ajustes. Para elegir ficheros, permite también la aplicación Archivos.
 - Si hay varios lanzadores instalados, Android puede preguntar cuál usar después de un bloqueo.
-- En Android 13 o anterior, un marcador que no sea el del sistema no se puede bloquear mientras sea el predeterminado.
+- Si un teclado, un marcador o un lanzador bloqueado es el único que funciona, Couto no lo pausa para no dejar el móvil sin él. Su tiempo cuenta y se tapa al abrirlo, salvo durante una llamada. Lo mismo pasa en Android 13 o anterior con un marcador predeterminado que no sea el del sistema.
+- Un teclado se puede seguir usando sobre otras aplicaciones aunque no quede otro y esté bloqueado: solo se tapa su propia pantalla.
 - Sin el permiso de acceso al uso no se puede medir el tiempo. Hasta que vuelva, se bloquean las aplicaciones con límite y, si hay límite total, todas menos las siempre permitidas.
 - Si la aplicación falla tres veces en 5 minutos, suelta la pantalla de bloqueo durante 30 minutos para no dejar el móvil inservible. Las demás restricciones siguen y queda un aviso.
 
@@ -63,6 +64,8 @@ node --test .github/scripts/next-version.test.mjs
 
 - `engine/`: reglas en Kotlin puro, sin dependencias de Android.
 - `app/`: aplicación Android.
+
+Cada fichero guardado lleva un número de versión. Si cambias lo que contiene, aunque solo sea un campo o un valor nuevos, añade una migración a su `Format`, que sube la versión, y un fichero real de la versión anterior en `app/src/test/resources/formats`. Una aplicación anterior a los datos los lee si puede, pero no los modifica.
 
 La variante de desarrollo acepta órdenes por `adb`. Ninguna otra aplicación puede enviarlas:
 

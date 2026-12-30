@@ -10,99 +10,99 @@ import android.content.pm.ResolveInfo
 import android.os.Build
 import android.provider.Settings
 import android.telecom.TelecomManager
+import android.view.inputmethod.InputMethodInfo
 import android.view.inputmethod.InputMethodManager
 import io.github.mateof.couto.admin.DeviceOwner
 
-data class RoleHolders(val active: String?, val system: Set<String>, val canChange: Boolean = true) {
-    val essential: Set<String>
-        get() = if (system.isEmpty() || !canChange) system + setOfNotNull(active) else system
-}
-
-interface RoleFallback {
-    fun moveAwayFrom(blocked: Set<String>, isScreenLocked: Boolean)
-}
-
-class DeviceRoles(private val context: Context) : RoleFallback {
-    private val packageManager = context.packageManager
+class KeyboardRole(private val context: Context) : SystemRole {
     private val owner = DeviceOwner(context)
-    private val telecom = context.getSystemService(TelecomManager::class.java)
     private val inputMethods = context.getSystemService(InputMethodManager::class.java)
-    private var forcedLauncher: ComponentName? = null
-    private var isForcedLauncherKnown = false
 
-    fun keyboard() = RoleHolders(
-        active = activeKeyboard(),
-        system = systemKeyboards().map { it.packageName }.toSet(),
-    )
-
-    fun dialer() = RoleHolders(
-        active = telecom?.defaultDialerPackage,
-        system = setOfNotNull(telecom?.systemDialerPackage),
-        canChange = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
-    )
-
-    fun launcher() = RoleHolders(
-        active = packageManager.resolveActivity(home(), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName,
-        system = systemLaunchers().map { it.activityInfo.packageName }.toSet(),
-    )
-
-    override fun moveAwayFrom(blocked: Set<String>, isScreenLocked: Boolean) {
-        moveKeyboard(blocked)
-        moveDialer(blocked)
-        moveLauncher(blocked, isScreenLocked)
+    override fun holders(): RoleHolders {
+        val (system, others) = keyboards().map { it.packageName }.partition(context.packageManager::isSystem)
+        return RoleHolders(active(), system.toSet(), others.toSet())
     }
 
-    fun releaseLauncher() {
+    override fun giveTo(app: String) {
+        val keyboard = keyboards().first { it.packageName == app }
+        owner.policies.setSecureSetting(owner.admin, Settings.Secure.DEFAULT_INPUT_METHOD, keyboard.id)
+    }
+
+    private fun keyboards(): List<InputMethodInfo> = inputMethods.enabledInputMethodList.filter { keyboard ->
+        canType(List(keyboard.subtypeCount) { keyboard.getSubtypeAt(it).mode })
+    }
+
+    private fun active(): String? =
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?.let(ComponentName::unflattenFromString)
+            ?.packageName
+}
+
+fun canType(modes: List<String>): Boolean = modes.isEmpty() || "keyboard" in modes
+
+class DialerRole(private val context: Context) : SystemRole {
+    private val owner = DeviceOwner(context)
+    private val telecom = context.getSystemService(TelecomManager::class.java)
+
+    override fun holders(): RoleHolders {
+        val dialers = context.packageManager.queryIntentActivities(Intent(Intent.ACTION_DIAL), 0)
+            .map { it.activityInfo.packageName }
+            .toSet()
+        val system = setOfNotNull(telecom?.systemDialerPackage) intersect dialers
+        return RoleHolders(
+            active = telecom?.defaultDialerPackage,
+            system = system,
+            others = dialers - system,
+            canChange = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+        )
+    }
+
+    override fun giveTo(app: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) owner.policies.setDefaultDialerApplication(app)
+    }
+}
+
+class HomeRole(private val context: Context) : LauncherRole {
+    private val packageManager = context.packageManager
+    private val owner = DeviceOwner(context)
+    private var forced: ComponentName? = null
+    private var isForcedKnown = false
+
+    override fun holders(): RoleHolders {
+        val system = systemLaunchers().map { it.activityInfo.packageName }.toSet()
+        return RoleHolders(
+            active = packageManager.resolveActivity(home(), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName,
+            system = system,
+            others = installed() - system - context.packageName,
+        )
+    }
+
+    override fun avoid(blocked: Set<String>) {
+        val wanted = if (blocked.none(installed()::contains)) null else preferred()
+        if (isForcedKnown && wanted == forced) return
+        release()
+        if (wanted != null) owner.policies.addPersistentPreferredActivity(owner.admin, homeFilter(), wanted)
+        forced = wanted
+    }
+
+    override fun release() {
+        if (isForcedKnown && forced == null) return
         systemLaunchers().forEach {
             owner.policies.clearPackagePersistentPreferredActivities(owner.admin, it.activityInfo.packageName)
         }
-        forcedLauncher = null
+        forced = null
+        isForcedKnown = true
     }
 
-    private fun moveKeyboard(blocked: Set<String>) {
-        if (activeKeyboard() !in blocked) return
-        systemKeyboards().firstOrNull()?.let {
-            owner.policies.setSecureSetting(owner.admin, Settings.Secure.DEFAULT_INPUT_METHOD, it.id)
-        }
-    }
-
-    private fun moveDialer(blocked: Set<String>) {
-        val dialer = dialer()
-        if (dialer.active !in blocked || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-        dialer.system.firstOrNull()?.let(owner.policies::setDefaultDialerApplication)
-    }
-
-    private fun moveLauncher(blocked: Set<String>, isScreenLocked: Boolean) {
-        val wanted = if (isScreenLocked || blocked.none(installedLaunchers()::contains)) null else preferredSystemLauncher()
-        if (isForcedLauncherKnown && wanted == forcedLauncher) return
-        releaseLauncher()
-        if (wanted != null) owner.policies.addPersistentPreferredActivity(owner.admin, homeFilter(), wanted)
-        forcedLauncher = wanted
-        isForcedLauncherKnown = true
-    }
-
-    private fun installedLaunchers(): Set<String> =
+    private fun installed(): Set<String> =
         packageManager.queryIntentActivities(home(), 0).map { it.activityInfo.packageName }.toSet()
 
-    private fun preferredSystemLauncher(): ComponentName? =
+    private fun preferred(): ComponentName? =
         systemLaunchers().maxByOrNull { it.priority }?.activityInfo?.let { ComponentName(it.packageName, it.name) }
 
     private fun systemLaunchers(): List<ResolveInfo> =
         packageManager.queryIntentActivities(home(), PackageManager.MATCH_SYSTEM_ONLY)
             .filter { it.priority >= 0 && it.activityInfo.packageName != context.packageName }
-
-    private fun systemKeyboards() = inputMethods.enabledInputMethodList.filter { isSystem(it.packageName) }
-
-    private fun activeKeyboard(): String? =
-        Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-            ?.let(ComponentName::unflattenFromString)
-            ?.packageName
-
-    private fun isSystem(app: String): Boolean = try {
-        packageManager.getApplicationInfo(app, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0
-    } catch (_: PackageManager.NameNotFoundException) {
-        false
-    }
 
     private fun home() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
 
@@ -110,4 +110,10 @@ class DeviceRoles(private val context: Context) : RoleFallback {
         addCategory(Intent.CATEGORY_HOME)
         addCategory(Intent.CATEGORY_DEFAULT)
     }
+}
+
+private fun PackageManager.isSystem(app: String): Boolean = try {
+    getApplicationInfo(app, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0
+} catch (_: PackageManager.NameNotFoundException) {
+    false
 }

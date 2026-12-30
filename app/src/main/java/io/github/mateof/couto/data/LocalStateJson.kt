@@ -13,6 +13,7 @@ import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.Schedule
 import io.github.mateof.couto.engine.ScheduleKind
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -33,10 +34,10 @@ fun JSONObject.toLocalState() = LocalState(
     isSetUp = getBoolean("isSetUp"),
     rules = getJSONObject("rules").toRuleSet(),
     lock = getOrNull("lock", JSONObject::getJSONObject)?.toLockOrder(),
-    unlock = getJSONObject("unlock").toAdminUnlock(),
+    unlock = getOrNull("unlock", JSONObject::getJSONObject)?.toAdminUnlock() ?: AdminUnlock(),
     extra = getOrNull("extra", JSONObject::getJSONObject)?.toExtraTime(),
     inventory = AppInventory(strings("knownApps"), strings("unreviewedApps")),
-    areRulesLost = getBoolean("areRulesLost"),
+    areRulesLost = getOr("areRulesLost", false, JSONObject::getBoolean),
 )
 
 private fun RuleSet.toJson() = JSONObject()
@@ -72,8 +73,8 @@ private fun Schedule.toJson() = JSONObject()
 
 private fun JSONObject.toSchedule() = Schedule(
     id = getString("id"),
-    name = getString("name"),
-    kind = ScheduleKind.valueOf(getString("kind")),
+    name = getOr("name", "", JSONObject::getString),
+    kind = getOrNull("kind", JSONObject::getString)?.let(ScheduleKind::valueOf) ?: ScheduleKind.DOWNTIME,
     days = strings("days").map(DayOfWeek::valueOf).toSet(),
     start = LocalTime.parse(getString("start")),
     end = LocalTime.parse(getString("end")),
@@ -96,7 +97,7 @@ private fun AdminUnlock.toJson() = JSONObject()
 private fun JSONObject.toAdminUnlock() = AdminUnlock(
     pausedUntil = getOrNull("pausedUntil", JSONObject::getLong)?.let(Instant::ofEpochMilli),
     pausedLockId = getOrNull("pausedLockId", JSONObject::getString),
-    areRulesPaused = getBoolean("areRulesPaused"),
+    areRulesPaused = getOr("areRulesPaused", false, JSONObject::getBoolean),
     liftedLocks = strings("liftedLocks"),
     liftedWindows = objects("liftedWindows").map { it.toLiftedWindow() }.toSet(),
     liftedLimits = getOrNull("liftedLimits", JSONObject::getJSONObject)?.toLiftedLimits(),
@@ -124,6 +125,6 @@ private fun ExtraTime.toJson() = JSONObject()
 
 private fun JSONObject.toExtraTime() = ExtraTime(
     day = LocalDate.parse(getString("day")),
-    total = duration("total"),
+    total = getOr("total", Duration.ZERO, JSONObject::duration),
     apps = map("apps", JSONObject::duration),
 )

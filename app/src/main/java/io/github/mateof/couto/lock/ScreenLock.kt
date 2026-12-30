@@ -7,8 +7,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.util.Log
 import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.policy.EssentialPackages
+
+const val LOCK_FEATURES =
+    DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
+        DevicePolicyManager.LOCK_TASK_FEATURE_HOME or
+        DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD or
+        DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or
+        DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK
 
 interface LockScreenControl {
     val isActive: Boolean
@@ -34,26 +42,21 @@ class ScreenLock(private val context: Context) : LockScreenControl {
         val wasActive = isActive
         owner.policies.setLockTaskPackages(owner.admin, packagesFor(allowedApps).toTypedArray())
         if (wasActive) return
-        owner.policies.setLockTaskFeatures(
-            owner.admin,
-            DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
-                DevicePolicyManager.LOCK_TASK_FEATURE_HOME or
-                DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD or
-                DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or
-                DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK,
-        )
+        owner.policies.setLockTaskFeatures(owner.admin, LOCK_FEATURES)
         setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
         owner.policies.addPersistentPreferredActivity(owner.admin, homeFilter(), lockActivity)
         show()
     }
 
     fun show() {
-        context.startActivity(
-            Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_HOME)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            ActivityOptions.makeBasic().setLockTaskEnabled(true).toBundle(),
-        )
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val options = ActivityOptions.makeBasic().setLockTaskEnabled(true).toBundle()
+        try {
+            context.startActivity(home, options)
+        } catch (error: SecurityException) {
+            Log.e("CoutoLock", "Another launcher answered instead of the lock screen", error)
+            context.startActivity(Intent(home).setComponent(lockActivity), options)
+        }
     }
 
     override fun deactivate() {

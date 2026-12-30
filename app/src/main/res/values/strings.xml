@@ -153,7 +153,7 @@
     <string name="still_paused">Still paused</string>
     <string name="release_anyway">Release anyway</string>
     <string name="release_anyway_title">Leave these apps paused?</string>
-    <string name="release_anyway_text">They will stay paused with no way to fix it, even if you uninstall Couto: %1$s</string>
+    <string name="release_anyway_text">They will stay paused even if you uninstall Couto: %1$s</string>
     <string name="releasing_title">Releasing the phone</string>
     <string name="releasing_text">This takes a few seconds.</string>
     <string name="released_paused_apps">Still paused: %1$s</string>
@@ -236,4 +236,10 @@
         <item quantity="one">%1$d new app to review</item>
         <item quantity="other">%1$d new apps to review</item>
     </plurals>
+    <string name="notice_role_not_changed">Android did not let Couto replace %1$s as the keyboard, phone or home app. Its time still counts</string>
+    <string name="notice_step_failed">Android rejected a Couto operation. It will be tried again</string>
+    <string name="notice_release_interrupted">The release was cut off. Couto is still active: release the phone again</string>
+    <string name="released_paused_by_others">Another app keeps these paused: %1$s. You can resume them from that app, for example Digital Wellbeing.</string>
+    <string name="newer_data_title">The data comes from a newer version of Couto</string>
+    <string name="newer_data_text">Update Couto. Until then, changes are not saved.</string>
 </resources>

@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import io.github.mateof.couto.CoutoApp
 import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.data.LocalState
@@ -18,8 +19,10 @@ import io.github.mateof.couto.engine.Situation
 import io.github.mateof.couto.engine.WarningSubject
 import io.github.mateof.couto.engine.decide
 import io.github.mateof.couto.engine.nextWarnings
+import io.github.mateof.couto.lock.CurrentCall
 import io.github.mateof.couto.lock.LimitActivity
 import io.github.mateof.couto.lock.ScreenLock
+import io.github.mateof.couto.policy.AppliedChange
 import io.github.mateof.couto.policy.PolicyApplier
 import java.time.Duration
 import java.time.ZonedDateTime
@@ -45,7 +48,10 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
     private val owner = DeviceOwner(context)
     private val meter = UsageMeter(app.storage.usageFile(), SystemUsageLog(context), SystemDeviceClock(context, time))
     private val applier =
-        PolicyApplier(app.suspender, ScreenLock(context), app.roles, app.suspendedApps, SystemClock::elapsedRealtime)
+        PolicyApplier(app.suspender, ScreenLock(context), app.roles, app.suspendedApps, SystemClock::elapsedRealtime) {
+            Log.e("CoutoPolicy", "Android rejected a change", it)
+        }
+    private val currentCall = CurrentCall(context)
     private val warningNotifier = WarningNotifier(context, catalog)
     private val power = context.getSystemService(PowerManager::class.java)
     private val handler = Handler(HandlerThread("couto-monitor").apply { start() }.looper)
@@ -59,6 +65,8 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
     private var hadUsageAccess = true
     private var wasClockSuspicious = false
     private var wasStorageFull = false
+    private var wasFailing = false
+    private var hasFailedStep = false
 
     val snapshot: StateFlow<DeviceSnapshot?> = current.asStateFlow()
 
@@ -91,24 +99,49 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
     }
 
     private fun evaluate() {
-        if (!owner.isActive || !store.state.value.isSetUp) return
-        time.refresh()
-        refreshApps()
+        if (!app.releaseReport.canManage(owner.isActive) || !store.state.value.isSetUp) return
+        var delay = MEASURE_EVERY_MILLIS
+        try {
+            delay = applyRules()
+        } finally {
+            handler.removeCallbacks(evaluation)
+            handler.postDelayed(evaluation, delay)
+        }
+    }
+
+    private fun applyRules(): Long {
+        hasFailedStep = false
+        attempt(time::refresh)
+        attempt(::refreshApps)
         val state = store.state.value
         val review = state.inventoryOver(catalog.controllable).review(catalog.controllable, state.rules.newAppsOrDefault)
-        val measured = meter.measure(state.rules, state.extra, catalog.essential, catalog.launchers)
+        val measured = measure(state)
         val now = time.now()
         val decision = decide(situation(state, review.inventory, measured, now))
         val change = applier.apply(decision, canLockScreen = !crashGuard.isLockReleased())
         current.value = DeviceSnapshot(now, decision, measured.usage, measured.hasAccess)
-        showLimit(if (measured.hasAccess) measured.visible else measured.visible intersect change.blocked, decision)
-        warn(decision)
+        attempt { showLimit(measured, change, decision) }
+        attempt { warn(decision) }
         saveReviewed(review)
         meter.saveIfDue()
-        report(decision, change.rejected, measured.hasAccess)
+        report(decision, change, measured.hasAccess)
         app.storage.saveUnsaved()
-        handler.removeCallbacks(evaluation)
-        handler.postDelayed(evaluation, delayUntilNext(decision, now))
+        return delayUntilNext(decision, now)
+    }
+
+    private fun measure(state: LocalState): Measurement {
+        var measured = meter.withoutLog()
+        attempt { measured = meter.measure(state.rules, state.extra, catalog.essential, catalog.launchers) }
+        return measured
+    }
+
+    private fun attempt(step: () -> Unit) {
+        try {
+            step()
+        } catch (error: RuntimeException) {
+            hasFailedStep = true
+            Log.e("CoutoMonitor", "Android rejected a step", error)
+        }
     }
 
     private fun refreshApps() {
@@ -136,11 +169,13 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
         hasUsageAccess = measured.hasAccess,
     )
 
-    private fun showLimit(visible: Set<String>, decision: Decision) {
+    private fun showLimit(measured: Measurement, change: AppliedChange, decision: Decision) {
         if (decision.screenLock != null || !power.isInteractive) return
-        val blocked = visible.filter { it in decision.blockedApps }
-        if (blocked.isEmpty() || LimitActivity.isShowingAny(blocked)) return
-        context.startActivity(LimitActivity.intent(context, blocked.first()))
+        val visible = if (measured.hasAccess) measured.visible else measured.visible intersect change.blocked
+        val isCallVisible = isCallVisible(measured.visible, catalog.dialers, catalog.emergencyDialers, currentCall.isActive())
+        val blocked = visible intersect decision.blockedApps.keys
+        val app = appToCover(blocked, LimitActivity.shownApp, isCallVisible) ?: return
+        context.startActivity(LimitActivity.intent(context, app))
     }
 
     private fun warn(decision: Decision) {
@@ -149,9 +184,13 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
         update.due.forEach(warningNotifier::show)
     }
 
-    private fun report(decision: Decision, rejected: Set<String>, hasAccess: Boolean) {
+    private fun report(decision: Decision, change: AppliedChange, hasAccess: Boolean) {
         reportOnce(NoticeType.RULE_IGNORED, decision.ignoredRules)
-        reportOnce(NoticeType.APP_NOT_BLOCKED, rejected)
+        reportOnce(NoticeType.APP_NOT_BLOCKED, change.rejected)
+        reportOnce(NoticeType.ROLE_NOT_CHANGED, change.unchangedRoles)
+        val isFailing = hasFailedStep || change.hasFailedStep
+        if (isFailing && !wasFailing) notices.add(NoticeType.STEP_FAILED)
+        wasFailing = isFailing
         if (hadUsageAccess && !hasAccess) notices.add(NoticeType.USAGE_ACCESS_LOST)
         hadUsageAccess = hasAccess
         if (!wasClockSuspicious && time.isSuspicious) notices.add(NoticeType.CLOCK_CHANGED)
@@ -162,6 +201,8 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
     private fun reportStorage() {
         val areRulesLost = store.state.value.areRulesLost
         if (areRulesLost && notices.notices.value.none { it.type == NoticeType.RULES_LOST }) notices.add(NoticeType.RULES_LOST)
+        val hasNewerData = app.storage.hasNewerData.value
+        if (hasNewerData && notices.notices.value.none { it.type == NoticeType.NEWER_DATA }) notices.add(NoticeType.NEWER_DATA)
         app.storage.takeDamagedFiles().forEach {
             notices.add(if (it.wasRecovered) NoticeType.DATA_RECOVERED else NoticeType.DATA_LOST)
         }

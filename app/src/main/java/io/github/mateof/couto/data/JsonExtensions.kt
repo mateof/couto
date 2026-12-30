@@ -7,6 +7,8 @@ import org.json.JSONObject
 fun <T : Any> JSONObject.getOrNull(key: String, read: JSONObject.(String) -> T): T? =
     if (isNull(key)) null else read(key)
 
+fun <T : Any> JSONObject.getOr(key: String, default: T, read: JSONObject.(String) -> T): T = getOrNull(key, read) ?: default
+
 fun JSONObject.strings(key: String): Set<String> =
     getOrNull(key, JSONObject::getJSONArray)?.let { array -> List(array.length(), array::getString).toSet() }.orEmpty()
 

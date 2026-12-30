@@ -32,7 +32,7 @@ class DeviceReleaseTest {
         release.run(leavePausedApps = false)
         suspender.refused.clear()
 
-        assertEquals(ReleaseResult.Released(emptySet(), emptyList()), release.run(leavePausedApps = false))
+        assertEquals(ReleaseResult.Released(emptySet(), emptySet(), emptyList()), release.run(leavePausedApps = false))
         assertEquals(listOf("restrictions", "owner"), done)
     }
 
@@ -40,7 +40,7 @@ class DeviceReleaseTest {
     fun `releasing anyway ends and says which apps stay paused`() {
         val suspender = TestSuspender("video").apply { refused += "video" }
 
-        assertEquals(ReleaseResult.Released(setOf("video"), emptyList()), release(suspender).run(leavePausedApps = true))
+        assertEquals(ReleaseResult.Released(setOf("video"), emptySet(), emptyList()), release(suspender).run(leavePausedApps = true))
         assertEquals(listOf("restrictions", "owner"), done)
     }
 
@@ -48,15 +48,15 @@ class DeviceReleaseTest {
     fun `an app paused only by another app does not stop the release`() {
         val suspender = TestSuspender().apply { byOthers += "social" }
 
-        assertEquals(ReleaseResult.Released(emptySet(), emptyList()), release(suspender).run(leavePausedApps = false))
+        assertEquals(ReleaseResult.Released(emptySet(), emptySet(), emptyList()), release(suspender).run(leavePausedApps = false))
     }
 
     @Test
-    fun `an app that Couto paused and still is paused stops the release although Android accepted it`() {
-        val suspender = TestSuspender().apply { byOthers += "video" }
+    fun `an app that Android resumed for Couto and another app keeps paused does not stop the release and is named`() {
+        val suspender = TestSuspender("video").apply { byOthers += setOf("video", "social") }
 
         assertEquals(
-            ReleaseResult.StillPaused(setOf("video")),
+            ReleaseResult.Released(emptySet(), pausedByOthers = setOf("video"), emptyList()),
             release(suspender, ours = setOf("video")).run(leavePausedApps = false),
         )
     }
@@ -70,7 +70,7 @@ class DeviceReleaseTest {
                 throw IllegalArgumentException("Unknown package")
         }
 
-        assertEquals(ReleaseResult.Released(emptySet(), emptyList()), release(suspender).run(leavePausedApps = false))
+        assertEquals(ReleaseResult.Released(emptySet(), emptySet(), emptyList()), release(suspender).run(leavePausedApps = false))
         assertEquals(listOf("restrictions", "owner"), done)
     }
 
@@ -83,7 +83,7 @@ class DeviceReleaseTest {
 
         val result = release(TestSuspender(), steps = steps).run(leavePausedApps = false)
 
-        assertEquals(ReleaseResult.Released(emptySet(), listOf("no_factory_reset")), result)
+        assertEquals(ReleaseResult.Released(emptySet(), emptySet(), listOf("no_factory_reset")), result)
         assertEquals(listOf("support_message", "owner"), done)
         assertEquals(listOf("no_factory_reset"), failures)
     }

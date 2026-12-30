@@ -17,6 +17,7 @@ sealed interface UsageEvent {
 
     data class Activity(override val wallMillis: Long, val app: String, val name: String, val change: ActivityChange) : UsageEvent
     data class Screen(override val wallMillis: Long, val isOn: Boolean) : UsageEvent
+    data class Power(override val wallMillis: Long) : UsageEvent
 }
 
 interface UsageLog {
@@ -59,6 +60,7 @@ class SystemUsageLog(private val context: Context) : UsageLog {
         ACTIVITY_DESTROYED -> activity(ActivityChange.DESTROYED)
         UsageEvents.Event.SCREEN_INTERACTIVE -> UsageEvent.Screen(timeStamp, isOn = true)
         UsageEvents.Event.SCREEN_NON_INTERACTIVE -> UsageEvent.Screen(timeStamp, isOn = false)
+        UsageEvents.Event.DEVICE_SHUTDOWN, UsageEvents.Event.DEVICE_STARTUP -> UsageEvent.Power(timeStamp)
         else -> null
     }
 

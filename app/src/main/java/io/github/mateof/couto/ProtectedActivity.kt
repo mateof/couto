@@ -8,10 +8,10 @@ import androidx.activity.ComponentActivity
 abstract class ProtectedActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!resources.getBoolean(R.bool.allow_screenshots)) {
-            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        window.addFlags(protectionFlags(resources.getBoolean(R.bool.allow_screenshots)))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) window.setHideOverlayWindows(true)
         window.decorView.filterTouchesWhenObscured = true
     }
 }
+
+fun protectionFlags(allowsScreenshots: Boolean): Int = if (allowsScreenshots) 0 else WindowManager.LayoutParams.FLAG_SECURE

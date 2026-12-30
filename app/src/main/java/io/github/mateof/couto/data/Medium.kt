@@ -1,0 +1,60 @@
+package io.github.mateof.couto.data
+
+import java.io.File
+import java.io.IOException
+
+internal interface Medium {
+    fun exists(): Boolean
+
+    @Throws(IOException::class)
+    fun read(): ByteArray?
+
+    fun write(content: ByteArray): Boolean
+
+    fun setAside()
+
+    fun delete()
+}
+
+internal class ReplacedFile(private val file: File, private val storage: Storage) : Medium {
+    private val aside = File(file.path + ".damaged")
+
+    override fun exists(): Boolean = file.exists()
+
+    override fun read(): ByteArray = file.readBytes()
+
+    override fun write(content: ByteArray): Boolean = storage.tryToReplace(file, content)
+
+    override fun setAside() {
+        aside.delete()
+        file.renameTo(aside)
+    }
+
+    override fun delete() {
+        file.delete()
+        aside.delete()
+    }
+}
+
+internal class OverwrittenFile(
+    private val slots: SlotFile,
+    private val replaced: ReplacedFile,
+    private val storage: Storage,
+) : Medium {
+    override fun exists(): Boolean = slots.file.exists() || replaced.exists()
+
+    override fun read(): ByteArray? = if (slots.file.exists()) slots.read() else replaced.read()
+
+    override fun write(content: ByteArray): Boolean {
+        val isWritten = storage.tryToWrite { slots.write(content) }
+        if (isWritten) replaced.delete()
+        return isWritten
+    }
+
+    override fun setAside() = if (slots.file.exists()) Unit else replaced.setAside()
+
+    override fun delete() {
+        slots.file.delete()
+        replaced.delete()
+    }
+}

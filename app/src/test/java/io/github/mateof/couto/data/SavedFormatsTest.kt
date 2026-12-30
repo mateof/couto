@@ -1,0 +1,128 @@
+package io.github.mateof.couto.data
+
+import io.github.mateof.couto.engine.AppAccess
+import io.github.mateof.couto.engine.DailyLimit
+import io.github.mateof.couto.monitor.CrashGuard
+import io.github.mateof.couto.security.BootTime
+import io.github.mateof.couto.security.CodeResult
+import io.github.mateof.couto.security.PinResult
+import io.github.mateof.couto.security.PinVault
+import java.io.File
+import java.time.Duration
+import java.time.Instant
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SavedFormatsTest {
+    private val formats = listOf("adde9f1", "52bf361")
+    private val videoMillis = mapOf("adde9f1" to 18_971L, "52bf361" to 19_049L)
+
+    private fun installed(format: String) = TestStorage().apply {
+        val names = File(checkNotNull(SavedFormatsTest::class.java.getResource("/formats/$format")).toURI()).list()!!
+        install(format, *names)
+    }
+
+    private fun TestStorage.vault() =
+        PinVault(open(), { BootTime(3, Duration.ofHours(2), Instant.parse("2027-01-10T10:00:00Z")) }, {})
+
+    @Test
+    fun `the rules of every published format are kept`() = formats.forEach { format ->
+        val test = installed(format)
+
+        repeat(2) {
+            val state = StateStore(test.open()) { true }.state.value
+
+            assertFalse(format, state.areRulesLost)
+            assertEquals(AppAccess.BLOCKED, state.rules.apps["com.android.vending"])
+            assertEquals(DailyLimit(30, 30), state.rules.appLimits["org.example.video"])
+            assertEquals(DailyLimit(120, 120), state.rules.totalLimit)
+            assertEquals("Dormir", state.rules.schedules.single().name)
+            assertEquals(Duration.ofMinutes(5), state.extra?.apps?.get("org.example.video"))
+        }
+    }
+
+    @Test
+    fun `the PIN the code and the failed attempts of every published format are kept`() = formats.forEach { format ->
+        val test = installed(format)
+
+        assertEquals(format, PinResult.Wrong(3), test.vault().verify("111111"))
+        assertEquals(format, PinResult.Correct, test.vault().verify("482913"))
+        assertEquals(format, CodeResult.CORRECT, test.vault().checkRecoveryCode("ABCDEFGHJKMNPQRS"))
+    }
+
+    @Test
+    fun `the usage and the notices of every published format are kept and still are after saving`() = formats.forEach { format ->
+        val test = installed(format)
+        val usage = test.open().usageFile()
+        val record = checkNotNull(usage.read().valueOrNull())
+        usage.save(record)
+        NoticeLog(test.open()) { Instant.EPOCH }.add(NoticeType.STORAGE_FULL)
+
+        assertEquals(Duration.ofMillis(videoMillis.getValue(format)), record.usage.apps["org.example.video"])
+        assertEquals(Stored.Valid(record), test.open().usageFile().read())
+        assertEquals(
+            listOf(NoticeType.APP_NOT_BLOCKED, NoticeType.OPENED_WITH_PIN, NoticeType.STORAGE_FULL),
+            NoticeLog(test.open()) { Instant.EPOCH }.notices.value.map { it.type },
+        )
+    }
+
+    @Test
+    fun `nothing of a published format is taken for damaged`() = formats.forEach { format ->
+        val test = installed(format)
+        val storage = test.open()
+        StateStore(storage) { true }
+        NoticeLog(storage) { Instant.EPOCH }
+        storage.usageFile().read()
+        storage.suspendedApps().read()
+        CrashGuard(storage, { 0 }, {}, {}).isLockReleased()
+
+        assertEquals(format, emptyList<DamagedFile>(), storage.takeDamagedFiles())
+    }
+
+    @Test
+    fun `fields that did not exist yet do not lose the rules`() {
+        val test = TestStorage()
+        test.damage("state.json", test.main, test.backup, content = "{\"isSetUp\":true,\"rules\":{\"apps\":{\"game\":\"BLOCKED\"}}}")
+
+        val state = StateStore(test.open()) { true }.state.value
+
+        assertFalse(state.areRulesLost)
+        assertEquals(mapOf("game" to AppAccess.BLOCKED), state.rules.apps)
+    }
+
+    @Test
+    fun `going back to an older Couto keeps the newer files as they were`() {
+        val test = installed("52bf361")
+        val changed = listOf("state.json", "pin.json", "recovery.json").associateWith { name ->
+            JSONObject(File(test.main, name).readText()).put("version", 99).put("unknown", "field").toString()
+        }
+        changed.forEach { (name, content) -> test.damage(name, test.main, test.backup, content = content) }
+        val storage = test.open()
+
+        StateStore(storage) { true }.apply {
+            assertFalse(state.value.areRulesLost)
+            update { it.copy(lock = null) }
+        }
+        assertEquals(PinResult.Correct, test.vault().verify("482913"))
+
+        changed.forEach { (name, content) ->
+            listOf(test.main, test.backup).forEach { assertEquals(content, File(it, name).readText()) }
+        }
+    }
+
+    @Test
+    fun `newer rules that cannot be understood lock the phone and are not overwritten`() {
+        val test = TestStorage()
+        val content = "{\"version\":99,\"everything\":\"new\"}"
+        test.damage("state.json", test.main, test.backup, content = content)
+
+        val state = StateStore(test.open()) { false }.state.value
+
+        assertTrue(state.isSetUp)
+        assertEquals(RULES_LOST_LOCK_ID, state.lock?.id)
+        listOf(test.main, test.backup).forEach { assertEquals(content, File(it, "state.json").readText()) }
+    }
+}

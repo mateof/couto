@@ -36,7 +36,7 @@ class MonitorService : Service() {
         super.onCreate()
         grantOwnPermissions()
         registerReceivers()
-        if (couto.store.state.value.isSetUp) BaseRestrictions(this).apply()
+        if (couto.store.state.value.isSetUp && couto.releaseReport.canManage(DeviceOwner(this).isActive)) BaseRestrictions(this).apply()
         WatchdogJob.schedule(this)
         val screenLock = ScreenLock(this)
         if (screenLock.isActive) screenLock.show()
@@ -132,7 +132,7 @@ class MonitorService : Service() {
         private const val NOTIFICATION_ID = 1
 
         fun startIfDeviceOwner(context: Context) {
-            if (!DeviceOwner(context).isActive) return
+            if (!context.couto.releaseReport.canManage(DeviceOwner(context).isActive)) return
             ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
         }
 

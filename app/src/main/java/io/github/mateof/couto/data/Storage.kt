@@ -5,7 +5,6 @@ import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONObject
 
 data class DamagedFile(val name: String, val wasRecovered: Boolean)
 
@@ -18,18 +17,21 @@ class Storage(
     private val files = mutableListOf<StoredFile<*>>()
     private val damaged = mutableListOf<DamagedFile>()
     private val unsaved = MutableStateFlow(false)
+    private val newer = MutableStateFlow(false)
 
+    val hasNewerData: StateFlow<Boolean> = newer.asStateFlow()
     val hasUnsavedChanges: StateFlow<Boolean> = unsaved.asStateFlow()
 
     @Synchronized
-    fun <T : Any> file(
-        name: String,
-        encode: (T) -> JSONObject,
-        decode: (JSONObject) -> T,
-        hasBackup: Boolean = false,
-    ): StoredFile<T> {
+    fun <T : Any> file(name: String, format: Format<T>, hasBackup: Boolean = false): StoredFile<T> {
         val copies = listOfNotNull(File(directory, name), File(backupDirectory, name).takeIf { hasBackup })
-        return StoredFile(name, copies, encode, decode, this).also(files::add)
+        return register(name, copies.map { ReplacedFile(it, this) }, format)
+    }
+
+    @Synchronized
+    fun <T : Any> overwrittenFile(name: String, format: Format<T>, slotBytes: Int): StoredFile<T> {
+        val slots = SlotFile(File(directory, "$name.slots"), slotBytes, disk)
+        return register(name, listOf(OverwrittenFile(slots, ReplacedFile(File(directory, name), this), this)), format)
     }
 
     fun saveUnsaved() {
@@ -44,6 +46,7 @@ class Storage(
     fun clear() {
         knownFiles().forEach(StoredFile<*>::delete)
         reserve.delete()
+        newer.value = false
         updateUnsaved()
     }
 
@@ -52,7 +55,13 @@ class Storage(
         damaged += file
     }
 
-    internal fun tryToWrite(file: File, content: ByteArray): Boolean = tryOnce(file, content) || (reserve.delete() && tryOnce(file, content))
+    internal fun reportNewer() {
+        newer.value = true
+    }
+
+    internal fun tryToReplace(file: File, content: ByteArray): Boolean = tryToWrite { disk.replace(file, content) }
+
+    internal fun tryToWrite(write: () -> Unit): Boolean = tryOnce(write) || (reserve.delete() && tryOnce(write))
 
     internal fun updateUnsaved() {
         unsaved.value = knownFiles().any { it.hasUnsavedChanges }
@@ -61,8 +70,11 @@ class Storage(
     @Synchronized
     private fun knownFiles() = files.toList()
 
-    private fun tryOnce(file: File, content: ByteArray): Boolean = try {
-        disk.replace(file, content)
+    private fun <T : Any> register(name: String, copies: List<Medium>, format: Format<T>): StoredFile<T> =
+        StoredFile(name, copies, format, this).also(files::add)
+
+    private fun tryOnce(write: () -> Unit): Boolean = try {
+        write()
         true
     } catch (_: IOException) {
         false
@@ -70,7 +82,7 @@ class Storage(
 
     private fun restoreReserve() {
         if (reserve.exists() || disk.freeBytes(directory) < FREE_BYTES_TO_RESERVE) return
-        tryOnce(reserve, ByteArray(RESERVED_BYTES) { it.toByte() })
+        tryOnce { disk.replace(reserve, ByteArray(RESERVED_BYTES) { it.toByte() }) }
     }
 
     private companion object {

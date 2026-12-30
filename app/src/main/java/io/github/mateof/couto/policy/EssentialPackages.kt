@@ -16,13 +16,16 @@ private const val ACTION_IMS_SERVICE = "android.telephony.ims.ImsService"
 
 class EssentialPackages(private val context: Context) {
     private val packageManager = context.packageManager
-    private val roles = DeviceRoles(context)
+    private val keyboard = KeyboardRole(context)
+    private val dialer = DialerRole(context)
+    private val launcher = HomeRole(context)
 
     fun resolve(): Set<String> =
         setOfNotNull(context.packageName, WebView.getCurrentWebViewPackage()?.packageName) +
-            roles.keyboard().essential +
-            roles.launcher().essential +
-            callPackages() +
+            keyboard.holders().system +
+            launcher.holders().system +
+            dialer.holders().system +
+            emergencyDialers() +
             telephony() +
             systemUi() +
             packageInstallers() +
@@ -30,13 +33,18 @@ class EssentialPackages(private val context: Context) {
             packageManager.systemHandlersOf(Intent(Settings.ACTION_SETTINGS))
 
     fun callPackages(): Set<String> =
-        roles.dialer().essential + EmergencyDialer.entryPoints.flatMap(packageManager::systemHandlersOf)
+        dialer.holders().run { system + setOfNotNull(active) } + emergencyDialers()
+
+    fun dialers(): Set<String> = dialer.holders().run { system + others }
+
+    fun emergencyDialers(): Set<String> =
+        EmergencyDialer.entryPoints.flatMap(packageManager::systemHandlersOf).toSet() - dialers()
 
     fun systemDialogs(): Set<String> =
         packageManager.systemHandlersOf(Intent(ACTION_REQUEST_PERMISSIONS)) +
             packageManager.systemHandlersOf(Intent(Intent.ACTION_CHOOSER))
 
-    fun launchers(): Set<String> = roles.launcher().run { system + setOfNotNull(active) }
+    fun launchers(): Set<String> = launcher.holders().run { system + others }
 
     private fun telephony(): Set<String> =
         packageManager.getPackagesForUid(Process.PHONE_UID).orEmpty().toSet() +

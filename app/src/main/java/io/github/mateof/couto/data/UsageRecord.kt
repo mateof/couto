@@ -3,6 +3,7 @@ package io.github.mateof.couto.data
 import io.github.mateof.couto.engine.DailyUsage
 import io.github.mateof.couto.engine.VisibleActivity
 import io.github.mateof.couto.engine.VisibleApps
+import java.time.Duration
 import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,7 +17,11 @@ data class UsageRecord(
     val bootCount: Int,
 )
 
-fun Storage.usageFile(): StoredFile<UsageRecord> = file("usage.json", UsageRecord::toJson, JSONObject::toUsageRecord)
+fun Storage.usageFile(): StoredFile<UsageRecord> = overwrittenFile(
+    name = "usage.json",
+    format = Format(UsageRecord::toJson, JSONObject::toUsageRecord),
+    slotBytes = 64 * 1024,
+)
 
 private fun UsageRecord.toJson() = JSONObject()
     .put("day", usage.day.toString())
@@ -34,13 +39,13 @@ private fun UsageRecord.toJson() = JSONObject()
 private fun JSONObject.toUsageRecord() = UsageRecord(
     usage = DailyUsage(
         day = LocalDate.parse(getString("day")),
-        total = duration("total"),
+        total = getOr("total", Duration.ZERO, JSONObject::duration),
         apps = map("apps", JSONObject::duration),
-        totalExtra = duration("totalExtra"),
+        totalExtra = getOr("totalExtra", Duration.ZERO, JSONObject::duration),
         appExtra = map("appExtra", JSONObject::duration),
     ),
     visible = VisibleApps(activities("resumed"), activities("paused")),
-    isScreenOn = getBoolean("isScreenOn"),
+    isScreenOn = getOr("isScreenOn", true, JSONObject::getBoolean),
     measuredUntilMillis = getLong("measuredUntil"),
     lastEventMillis = getLong("lastEvent"),
     bootCount = getInt("bootCount"),

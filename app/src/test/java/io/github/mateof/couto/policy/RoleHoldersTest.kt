@@ -1,28 +1,44 @@
 package io.github.mateof.couto.policy
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RoleHoldersTest {
     @Test
-    fun `an app chosen by the child as keyboard is not essential while a system one is ready`() {
-        assertEquals(setOf("system"), RoleHolders(active = "game", system = setOf("system")).essential)
+    fun `the active one is never paused although a system one is ready`() {
+        assertEquals(setOf("other"), RoleHolders(active = "other", system = setOf("system")).needed)
     }
 
     @Test
-    fun `the only one there is stays essential`() {
-        assertEquals(setOf("other"), RoleHolders(active = "other", system = emptySet()).essential)
+    fun `without a system one only the active one is kept or all of them when none is active`() {
+        val holders = RoleHolders(active = "one", system = emptySet(), others = setOf("one", "two"))
+
+        assertEquals(setOf("one"), holders.needed)
+        assertEquals(setOf("one", "two"), holders.copy(active = null).needed)
     }
 
     @Test
-    fun `an active one that Couto cannot change stays essential so calls keep working`() {
-        val dialer = RoleHolders(active = "other", system = setOf("system"), canChange = false)
-
-        assertEquals(setOf("system", "other"), dialer.essential)
+    fun `the only one there is counts because only the system ones are essential`() {
+        assertEquals(emptySet<String>(), RoleHolders(active = "other", system = emptySet(), others = setOf("other")).system)
     }
 
     @Test
-    fun `without any there is nothing essential`() {
-        assertEquals(emptySet<String>(), RoleHolders(active = null, system = emptySet()).essential)
+    fun `a voice only input method is not a keyboard that can replace another`() {
+        assertFalse(canType(listOf("voice")))
+        assertTrue(canType(listOf("voice", "keyboard")))
+        assertTrue(canType(emptyList()))
+    }
+
+    @Test
+    fun `it is replaced only when blocked and when there is a system one that Android lets choose`() {
+        val holders = RoleHolders(active = "other", system = setOf("system"))
+
+        assertEquals("system", holders.replacementFor(setOf("other")))
+        assertNull(holders.replacementFor(setOf("game")))
+        assertNull(holders.copy(canChange = false).replacementFor(setOf("other")))
+        assertNull(holders.copy(system = emptySet()).replacementFor(setOf("other")))
     }
 }

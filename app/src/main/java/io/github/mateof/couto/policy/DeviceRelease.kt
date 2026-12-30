@@ -6,7 +6,11 @@ class ReleaseStep(val name: String, val run: () -> Unit)
 
 sealed interface ReleaseResult {
     data class StillPaused(val apps: Set<String>) : ReleaseResult
-    data class Released(val pausedApps: Set<String>, val failedSteps: List<String>) : ReleaseResult
+    data class Released(
+        val pausedApps: Set<String>,
+        val pausedByOthers: Set<String>,
+        val failedSteps: List<String>,
+    ) : ReleaseResult
 }
 
 class DeviceRelease(
@@ -17,20 +21,20 @@ class DeviceRelease(
     private val onFailure: (String, Throwable) -> Unit,
 ) {
     fun run(leavePausedApps: Boolean): ReleaseResult {
-        val pausedApps = resumeApps()
+        val (pausedApps, pausedByOthers) = resumeApps()
         if (pausedApps.isNotEmpty() && !leavePausedApps) return ReleaseResult.StillPaused(pausedApps)
         val failedSteps = (steps() + ReleaseStep("device_owner", clearDeviceOwner)).mapNotNull(::runOrReport)
-        return ReleaseResult.Released(pausedApps, failedSteps)
+        return ReleaseResult.Released(pausedApps, pausedByOthers, failedSteps)
     }
 
-    private fun resumeApps(): Set<String> {
+    private fun resumeApps(): PausedApps {
         val ours = suspendedByCouto()
-        var pending = suspender.suspended()
+        val suspended = suspender.suspended() + ours.filter(suspender::isSuspended)
+        var refused = suspended
         repeat(RESUME_ATTEMPTS) {
-            val refused = pending.filterNot(::canResume).toSet()
-            pending = pending.filter { suspender.isSuspended(it) && (it in ours || it in refused) }.toSet()
+            refused = refused.filterNot(::canResume).filter(suspender::isSuspended).toSet()
         }
-        return pending
+        return PausedApps(refused, byOthers = (ours - refused).filter(suspender::isSuspended).toSet())
     }
 
     private fun canResume(app: String): Boolean = try {
@@ -47,4 +51,6 @@ class DeviceRelease(
         onFailure(step.name, error)
         step.name
     }
+
+    private data class PausedApps(val refused: Set<String>, val byOthers: Set<String>)
 }

@@ -45,6 +45,8 @@ class LimitActivity : ProtectedActivity() {
                     rules = state.rules,
                     snapshot = snapshot,
                     onClose = ::goHome,
+                    onEmergencyCall = { EmergencyDialer.open(this) }
+                        .takeIf { app in couto.catalog.dialers && EmergencyDialer.canOpen(this) },
                     onUnlock = { isUnlocking = true },
                 )
             }
@@ -69,7 +71,7 @@ class LimitActivity : ProtectedActivity() {
     }
 
     private fun goHome() {
-        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        startActivity(homeIntent(this, couto.monitor.snapshot.value?.decision?.blockedApps?.keys.orEmpty()))
         finishAndRemoveTask()
     }
 
@@ -77,9 +79,8 @@ class LimitActivity : ProtectedActivity() {
         private const val EXTRA_APP = "app"
 
         @Volatile
-        private var shownApp: String? = null
-
-        fun isShowingAny(apps: Collection<String>): Boolean = shownApp in apps
+        var shownApp: String? = null
+            private set
 
         fun intent(context: Context, app: String): Intent =
             Intent(context, LimitActivity::class.java)

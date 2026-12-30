@@ -35,7 +35,8 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - No app can draw floating windows over the others. Normal notifications and toasts work.
 - During a lock, an allowed app cannot open others that are not allowed, including Settings. To pick files, allow the Files app too.
 - With several launchers installed, Android may ask which one to use after a lock.
-- On Android 13 or earlier, a dialer other than the system one cannot be blocked while it is the default.
+- If a blocked keyboard, dialer or launcher is the only one that works, Couto does not pause it, so the phone is not left without one. Its time counts and it is covered when opened, except during a call. The same happens on Android 13 or earlier with a default dialer other than the system one.
+- A keyboard can still be used over other apps when it is the only one left and it is blocked: only its own screen is covered.
 - Without usage access, time cannot be measured. Until it is back, apps with a limit are blocked and, if there is a total limit, so are all others except the always allowed ones.
 - If the app fails three times in 5 minutes, it releases the lock screen for 30 minutes so the phone stays usable. The other restrictions remain and a notice is recorded.
 
@@ -63,6 +64,8 @@ node --test .github/scripts/next-version.test.mjs
 
 - `engine/`: rules in pure Kotlin, with no Android dependencies.
 - `app/`: the Android app.
+
+Every saved file has a version number. If you change what it holds, even just a new field or value, add a migration to its `Format`, which raises the version, and a real file from the previous version in `app/src/test/resources/formats`. An app older than its data reads it if it can, but does not change it.
 
 The development build accepts commands over `adb`. No other app can send them:
 

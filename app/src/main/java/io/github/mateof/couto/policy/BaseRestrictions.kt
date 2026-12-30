@@ -15,7 +15,7 @@ class BaseRestrictions(private val context: Context) {
         owner.isActive && policies.getUserRestrictions(admin).getBoolean(UserManager.DISALLOW_FACTORY_RESET)
 
     fun apply() {
-        restrictions().forEach { policies.addUserRestriction(admin, it) }
+        restrictionsFor(isDebugBuild()).forEach { policies.addUserRestriction(admin, it) }
         policies.setUninstallBlocked(admin, admin.packageName, true)
         policies.setUserControlDisabledPackages(admin, listOf(admin.packageName))
         policies.setAutoTimeEnabled(admin, true)
@@ -32,19 +32,17 @@ class BaseRestrictions(private val context: Context) {
             ReleaseStep("support_message") { policies.setShortSupportMessage(admin, null) },
         )
 
-    private fun restrictions(): List<String> =
-        if (isDebugBuild()) alwaysRestricted else alwaysRestricted + UserManager.DISALLOW_DEBUGGING_FEATURES
-
     private fun isDebugBuild() = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-
-    private companion object {
-        val alwaysRestricted = listOf(
-            UserManager.DISALLOW_FACTORY_RESET,
-            UserManager.DISALLOW_SAFE_BOOT,
-            UserManager.DISALLOW_ADD_USER,
-            UserManager.DISALLOW_CONFIG_DATE_TIME,
-            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY,
-            UserManager.DISALLOW_CREATE_WINDOWS,
-        )
-    }
 }
+
+private val alwaysRestricted = listOf(
+    UserManager.DISALLOW_FACTORY_RESET,
+    UserManager.DISALLOW_SAFE_BOOT,
+    UserManager.DISALLOW_ADD_USER,
+    UserManager.DISALLOW_CONFIG_DATE_TIME,
+    UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY,
+    UserManager.DISALLOW_CREATE_WINDOWS,
+)
+
+fun restrictionsFor(isDebugBuild: Boolean): List<String> =
+    if (isDebugBuild) alwaysRestricted else alwaysRestricted + UserManager.DISALLOW_DEBUGGING_FEATURES

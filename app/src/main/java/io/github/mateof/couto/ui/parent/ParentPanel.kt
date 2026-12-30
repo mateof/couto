@@ -102,9 +102,12 @@ private fun PanelHome(
     val context = LocalContext.current
     val control = ParentControl(context)
     val hasUnsavedChanges by context.couto.storage.hasUnsavedChanges.collectAsState()
+    val hasNewerData by context.couto.storage.hasNewerData.collectAsState()
     val isPaused = snapshot != null && state.unlock.isPaused(snapshot.now.toInstant())
     Page(stringResource(R.string.for_parents), onBack) {
-        if (state.areRulesLost) {
+        if (hasNewerData) {
+            StatusCard(R.drawable.ic_info, stringResource(R.string.newer_data_title), stringResource(R.string.newer_data_text))
+        } else if (state.areRulesLost) {
             StatusCard(R.drawable.ic_info, stringResource(R.string.rules_lost_title), stringResource(R.string.rules_lost_text))
             SecondaryButton(stringResource(R.string.understood), onClick = control::acknowledgeLostRules)
         }

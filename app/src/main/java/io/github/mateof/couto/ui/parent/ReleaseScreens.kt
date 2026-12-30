@@ -77,6 +77,9 @@ fun ReleasedScreen(result: ReleaseStatus.Done) {
             text = stringResource(R.string.released_text),
         )
         if (result.pausedApps.isNotEmpty()) SupportText(stringResource(R.string.released_paused_apps, appNames(result.pausedApps)))
+        if (result.pausedByOthers.isNotEmpty()) {
+            SupportText(stringResource(R.string.released_paused_by_others, appNames(result.pausedByOthers)))
+        }
         if (result.failedSteps.isNotEmpty()) {
             SupportText(stringResource(R.string.released_partly_text, result.failedSteps.joinToString(", ")))
         }

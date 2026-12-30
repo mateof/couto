@@ -11,12 +11,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class NoticeType(val key: String) {
-    PIN_FAILURES("pin_fallos"),
+private const val USUAL_QUOTA = 20
+private const val IMPORTANT_QUOTA = 100
+
+enum class NoticeType(val key: String, val quota: Int = USUAL_QUOTA) {
+    PIN_FAILURES("pin_fallos", IMPORTANT_QUOTA),
     NEW_APP("app_nueva"),
     APP_NOT_BLOCKED("app_no_bloqueada"),
     RULE_IGNORED("regla_ignorada"),
-    OPENED_WITH_PIN("abierto_pin"),
+    OPENED_WITH_PIN("abierto_pin", IMPORTANT_QUOTA),
     USAGE_ACCESS_LOST("permiso_uso"),
     CLOCK_CHANGED("hora_cambiada"),
     REPEATED_FAILURES("fallos_app"),
@@ -25,6 +28,10 @@ enum class NoticeType(val key: String) {
     DATA_RECOVERED("datos_recuperados"),
     DATA_LOST("datos_perdidos"),
     RULES_LOST("reglas_perdidas"),
+    ROLE_NOT_CHANGED("funcion_no_cambiada"),
+    STEP_FAILED("paso_fallido"),
+    RELEASE_INTERRUPTED("liberacion_cortada"),
+    NEWER_DATA("datos_mas_nuevos"),
 }
 
 data class Opening(val reason: LiftedReason?, val choice: UnlockChoice)
@@ -38,7 +45,11 @@ data class Notice(
 )
 
 class NoticeLog(storage: Storage, private val now: () -> Instant) {
-    private val file = storage.file("notices.json", List<Notice>::toJson, JSONObject::toNotices)
+    private val file = storage.overwrittenFile(
+        name = "notices.json",
+        format = Format(List<Notice>::toJson, JSONObject::toNotices),
+        slotBytes = 128 * 1024,
+    )
     private val current = MutableStateFlow(file.read().valueOrNull().orEmpty())
 
     val notices: StateFlow<List<Notice>> = current.asStateFlow()
@@ -51,7 +62,8 @@ class NoticeLog(storage: Storage, private val now: () -> Instant) {
     @Synchronized
     private fun add(notice: Notice) {
         val others = current.value.filterNot { notice.app != null && it.type == notice.type && it.app == notice.app }
-        val changed = (others + notice).takeLast(MAX_NOTICES)
+        val sameType = others.filter { it.type == notice.type }
+        val changed = others - sameType.dropLast(notice.type.quota - 1).toSet() + notice
         current.value = changed
         file.save(changed)
     }
@@ -60,10 +72,6 @@ class NoticeLog(storage: Storage, private val now: () -> Instant) {
     fun clear() {
         file.delete()
         current.value = emptyList()
-    }
-
-    private companion object {
-        const val MAX_NOTICES = 200
     }
 }
 

@@ -23,10 +23,11 @@ class PolicyApplierTest {
     private val suspender = TestSuspender()
     private val lock = TestLock()
     private val roles = TestRoles()
+    private val failures = mutableListOf<Throwable>()
     private var elapsed = 0L
     private val applier = applier()
 
-    private fun applier() = PolicyApplier(suspender, lock, roles, test.open().suspendedApps()) { elapsed }
+    private fun applier() = PolicyApplier(suspender, lock, roles, test.open().suspendedApps(), { elapsed }, failures::add)
 
     private fun blocking(vararg apps: String, essential: Set<String> = emptySet(), isLocked: Boolean = false): Decision {
         val now = ZonedDateTime.parse("2026-03-10T17:00:00+01:00[Europe/Madrid]")
@@ -111,20 +112,68 @@ class PolicyApplierTest {
     }
 
     @Test
-    fun `the keyboard dialer and launcher are changed before their app is paused`() {
-        roles.onMove = { assertEquals(emptySet<String>(), suspender.byCouto) }
+    fun `the screen is locked and the apps paused before changing the keyboard dialer or launcher`() {
+        roles.onMove = {
+            assertTrue(lock.isActive)
+            assertTrue("game" in suspender.byCouto)
+        }
 
-        applier.apply(blocking("game"), canLockScreen = true)
+        applier.apply(blocking("game", isLocked = true), canLockScreen = true)
 
         assertEquals(setOf("game"), roles.blocked)
     }
 
     @Test
+    fun `an app in use as keyboard dialer or launcher is paused as soon as it is replaced`() {
+        roles.needed = setOf("dialer")
+        roles.onMove = { roles.needed = emptySet() }
+
+        val change = applier.apply(blocking("dialer", "game"), canLockScreen = true)
+
+        assertEquals(setOf("dialer", "game"), change.blocked)
+        assertEquals(setOf("dialer", "game"), suspender.byCouto)
+    }
+
+    @Test
+    fun `the only dialer is not paused although it is blocked and the rest are`() {
+        roles.needed = setOf("dialer")
+        roles.unchanged = setOf("dialer")
+
+        val change = applier.apply(blocking("dialer", "game"), canLockScreen = true)
+
+        assertEquals(setOf("game"), suspender.byCouto)
+        assertEquals(setOf("dialer"), change.unchangedRoles)
+    }
+
+    @Test
+    fun `apps are paused although the screen cannot be locked and the failure is reported`() {
+        lock.failure = SecurityException("rejected")
+
+        val change = applier.apply(blocking("game", isLocked = true), canLockScreen = true)
+
+        assertTrue(change.hasFailedStep)
+        assertTrue("game" in suspender.byCouto)
+        assertEquals(1, failures.size)
+    }
+
+    @Test
+    fun `the screen is locked although the launcher cannot be released nor the apps paused`() {
+        roles.releaseFailure = SecurityException("rejected")
+        suspender.failure = IllegalStateException("rejected")
+
+        val change = applier.apply(blocking("game", isLocked = true), canLockScreen = true)
+
+        assertTrue(change.hasFailedStep)
+        assertTrue(lock.isActive)
+    }
+
+    @Test
     fun `the forced launcher is released before locking because Android opens the lock screen as home`() {
-        roles.onMove = { assertFalse(lock.isActive) }
+        roles.onRelease = { assertFalse(lock.isActive) }
 
         applier.apply(blocking("launcher", isLocked = true), canLockScreen = true)
 
+        assertTrue(roles.isReleased)
         assertTrue(roles.isScreenLocked)
         assertTrue(lock.isActive)
     }
@@ -132,6 +181,7 @@ class PolicyApplierTest {
 
 private class TestLock : LockScreenControl {
     private var allowed: Set<String>? = null
+    var failure: RuntimeException? = null
 
     override val isActive: Boolean
         get() = allowed != null
@@ -139,6 +189,7 @@ private class TestLock : LockScreenControl {
     override fun isLockedWith(allowedApps: Set<String>) = allowed == allowedApps
 
     override fun activate(allowedApps: Set<String>) {
+        failure?.let { throw it }
         allowed = allowedApps
     }
 
@@ -149,12 +200,26 @@ private class TestLock : LockScreenControl {
 
 private class TestRoles : RoleFallback {
     var blocked = emptySet<String>()
+    var needed = emptySet<String>()
+    var unchanged = emptySet<String>()
     var isScreenLocked = false
+    var isReleased = false
+    var releaseFailure: RuntimeException? = null
     var onMove = {}
+    var onRelease = {}
 
-    override fun moveAwayFrom(blocked: Set<String>, isScreenLocked: Boolean) {
+    override fun neededApps() = needed
+
+    override fun releaseLauncher() {
+        releaseFailure?.let { throw it }
+        onRelease()
+        isReleased = true
+    }
+
+    override fun moveAwayFrom(blocked: Set<String>, isScreenLocked: Boolean): Set<String> {
         onMove()
         this.blocked = blocked
         this.isScreenLocked = isScreenLocked
+        return unchanged
     }
 }

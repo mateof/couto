@@ -33,11 +33,17 @@ class UsageMeter(
         record = previous
         if (!log.hasAccess) return previous.unmeasured(wallNow)
         val measuring = Measuring(previous, rules, extra, essential, launchers, clock.offsetMillis)
-        log.between(previous.lastEventMillis + 1, wallNow).forEach(measuring::register)
+        val events = log.between(previous.lastEventMillis + 1, wallNow)
+        val bootedAt = if (previous.bootCount == clock.bootCount) previous.lastEventMillis else wallNow - clock.elapsedMillis
+        events.filter { it.wallMillis < bootedAt }.forEach(measuring::register)
+        if (previous.bootCount != clock.bootCount) measuring.restart(bootedAt, clock.bootCount)
+        events.filter { it.wallMillis >= bootedAt }.forEach(measuring::register)
         measuring.advance(wallNow)
         record = measuring.record
         return Measurement(measuring.record.usage, measuring.record.visible.packages, hasAccess = true)
     }
+
+    fun withoutLog(): Measurement = clock.wallMillis.let { (record ?: load(it)).unmeasured(it) }
 
     fun saveIfDue() {
         val savedAt = savedAtMillis
@@ -70,15 +76,13 @@ class UsageMeter(
     )
 
     private fun load(wallNow: Long): UsageRecord {
-        val saved = file.read().valueOrNull()
-        if (saved != null && saved.bootCount == clock.bootCount) return saved
-        val start = if (saved == null) wallNow else wallNow - clock.elapsedMillis
+        file.read().valueOrNull()?.let { return it }
         return UsageRecord(
-            usage = saved?.usage ?: DailyUsage(moment(wallNow + clock.offsetMillis).toLocalDate()),
+            usage = DailyUsage(moment(wallNow + clock.offsetMillis).toLocalDate()),
             visible = VisibleApps(),
             isScreenOn = clock.isScreenOn,
-            measuredUntilMillis = start + clock.offsetMillis,
-            lastEventMillis = start,
+            measuredUntilMillis = wallNow + clock.offsetMillis,
+            lastEventMillis = wallNow,
             bootCount = clock.bootCount,
         )
     }
@@ -98,7 +102,18 @@ private class Measuring(
             is UsageEvent.Activity ->
                 record.copy(visible = record.visible.after(event.app, event.name, event.change, launchers))
             is UsageEvent.Screen -> record.copy(isScreenOn = event.isOn)
+            is UsageEvent.Power -> record.copy(visible = VisibleApps(), isScreenOn = true)
         }.copy(lastEventMillis = event.wallMillis)
+    }
+
+    fun restart(wallMillis: Long, bootCount: Int) {
+        record = record.copy(
+            visible = VisibleApps(),
+            isScreenOn = true,
+            measuredUntilMillis = maxOf(record.measuredUntilMillis, wallMillis + offsetMillis),
+            lastEventMillis = maxOf(record.lastEventMillis, wallMillis),
+            bootCount = bootCount,
+        )
     }
 
     fun advance(wallMillis: Long) {
