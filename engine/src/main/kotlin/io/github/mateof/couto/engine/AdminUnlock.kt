@@ -5,7 +5,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
-enum class LiftedReason { ORDER, DOWNTIME, SCHOOL, TOTAL_LIMIT, APP_LIMIT }
+enum class LiftedReason { ORDER, DOWNTIME, SCHOOL, USAGE_ACCESS, TOTAL_LIMIT, APP_LIMIT }
 
 sealed interface UnlockChoice {
     data class For(val duration: Duration) : UnlockChoice
@@ -26,14 +26,16 @@ data class InForce(
     val lock: LockOrder? = null,
     val windows: List<ScheduleWindow> = emptyList(),
     val limits: LiftedLimits,
+    val isUsageUnknown: Boolean = false,
 ) {
     val mainReason: LiftedReason?
         get() = when {
             lock != null -> LiftedReason.ORDER
             windows.isNotEmpty() -> windows.maxBy { it.end }.schedule.kind.toLiftedReason()
+            limits.total == null && limits.apps.isEmpty() -> null
+            isUsageUnknown -> LiftedReason.USAGE_ACCESS
             limits.total != null -> LiftedReason.TOTAL_LIMIT
-            limits.apps.isNotEmpty() -> LiftedReason.APP_LIMIT
-            else -> null
+            else -> LiftedReason.APP_LIMIT
         }
 
     private fun ScheduleKind.toLiftedReason() = when (this) {

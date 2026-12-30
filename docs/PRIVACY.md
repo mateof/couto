@@ -11,6 +11,8 @@ Couto no recoge ni envía datos. No tiene permiso de acceso a internet.
 | Ver las aplicaciones instaladas | Aplicar las reglas, detectar las nuevas y reconocer las que nunca se bloquean |
 | Estado del teléfono | Saber si hay una llamada en curso, para poder volver a ella desde el bloqueo. No lee el número ni el historial. Couto se lo concede a sí mismo |
 | Notificaciones | Mostrar que Couto está activo y avisar del tiempo que queda. Couto se lo concede a sí mismo al preparar el móvil |
+| Ocultar ventanas flotantes | Que ninguna aplicación tape las pantallas de Couto ni capture el PIN |
+| Funcionar sin límite de batería | Que Android no detenga Couto. Se pide en el asistente y se puede rechazar |
 | Servicio en primer plano y arranque | Seguir activo después de reiniciar |
 
 ## Qué se guarda en el móvil
@@ -18,9 +20,11 @@ Couto no recoge ni envía datos. No tiene permiso de acceso a internet.
 - Las reglas, los bloqueos y el tiempo extra.
 - El tiempo de uso de hoy, total y por aplicación.
 - Los últimos 200 avisos: intentos de PIN fallidos, aplicaciones nuevas, desbloqueos con PIN (motivo, duración y hora) y problemas de Couto.
+- Las aplicaciones que Couto ha pausado.
+- Una segunda copia de las reglas, del PIN y del código, por si la primera se daña. Si un fichero se daña, se guarda aparte.
 - El PIN y el código de recuperación, solo como resumen criptográfico (PBKDF2). No se pueden leer.
 
-Todo queda en el almacenamiento privado de Couto y fuera de las copias de seguridad de Android. Se borra al liberar el móvil. La pantalla «Qué ven mis padres» lo explica a quien usa el móvil.
+Todo queda en el almacenamiento privado de Couto y fuera de las copias de seguridad de Android. Se borra al liberar el móvil, salvo el resultado de la liberación, que desaparece al desinstalar Couto. La pantalla «Qué ven mis padres» lo explica a quien usa el móvil.
 
 ## Lo que Couto nunca hará
 

@@ -13,4 +13,8 @@ data class LocalState(
     val unlock: AdminUnlock = AdminUnlock(),
     val extra: ExtraTime? = null,
     val inventory: AppInventory = AppInventory(),
-)
+    val areRulesLost: Boolean = false,
+) {
+    fun inventoryOver(installed: Set<String>): AppInventory =
+        if (areRulesLost && inventory == AppInventory()) AppInventory(known = installed) else inventory
+}

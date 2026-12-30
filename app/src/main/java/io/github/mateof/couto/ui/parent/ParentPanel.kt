@@ -1,10 +1,8 @@
 package io.github.mateof.couto.ui.parent
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +17,7 @@ import io.github.mateof.couto.control.ParentControl
 import io.github.mateof.couto.couto
 import io.github.mateof.couto.data.LocalState
 import io.github.mateof.couto.data.Notice
+import io.github.mateof.couto.data.ReleaseStatus
 import io.github.mateof.couto.engine.Schedule
 import io.github.mateof.couto.monitor.DeviceSnapshot
 import io.github.mateof.couto.ui.InfoCard
@@ -30,6 +29,7 @@ import io.github.mateof.couto.ui.StatusCard
 import io.github.mateof.couto.ui.child.limitText
 import io.github.mateof.couto.ui.durationText
 import io.github.mateof.couto.ui.pin.NewPinFlow
+import io.github.mateof.couto.ui.pin.NotSavedPage
 import io.github.mateof.couto.ui.setup.UsageAccessButton
 import io.github.mateof.couto.ui.pausedText
 import kotlinx.coroutines.Dispatchers
@@ -54,17 +54,25 @@ fun ParentPanel(
     state: LocalState,
     snapshot: DeviceSnapshot?,
     notices: List<Notice>,
+    release: ReleaseStatus,
     onExit: () -> Unit,
-    onReleased: (List<String>) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val routes = remember { mutableStateListOf<ParentRoute>() }
-    val goBack: () -> Unit = { if (routes.isEmpty()) onExit() else routes.removeAt(routes.lastIndex) }
+    var hasFailedToSave by remember { mutableStateOf(false) }
+    val goBack: () -> Unit = {
+        hasFailedToSave = false
+        if (routes.isEmpty()) onExit() else routes.removeAt(routes.lastIndex)
+    }
     BackHandler(onBack = goBack)
+    if (release is ReleaseStatus.StillPaused) {
+        StillPausedScreen(release.apps)
+        return
+    }
 
     when (val route = routes.lastOrNull()) {
-        null -> PanelHome(state, snapshot, notices.size, goBack, onOpen = { routes.add(it) }, onReleased)
+        null -> PanelHome(state, snapshot, notices.size, goBack, onOpen = { routes.add(it) })
         ParentRoute.Lock -> LockOptions(goBack, goBack)
         ParentRoute.Unlock -> if (snapshot != null) UnlockOptions(snapshot.decision.inForce, goBack, goBack)
         ParentRoute.Extra -> ExtraTimeScreen(state, snapshot, goBack)
@@ -74,10 +82,10 @@ fun ParentPanel(
         ParentRoute.Schedules -> SchedulesScreen(state.rules.schedules, goBack) { routes.add(ParentRoute.EditSchedule(it)) }
         is ParentRoute.EditSchedule -> ScheduleEditor(route.schedule, goBack)
         ParentRoute.Notices -> NoticesScreen(notices, goBack)
-        ParentRoute.ChangePin -> NewPinFlow(goBack) { pin, code ->
+        ParentRoute.ChangePin -> if (hasFailedToSave) NotSavedPage(goBack) else NewPinFlow(goBack) { pin, code ->
             scope.launch {
-                withContext(Dispatchers.Default) { context.couto.pinVault.save(pin, code) }
-                goBack()
+                val isSaved = withContext(Dispatchers.Default) { context.couto.pinVault.save(pin, code) }
+                if (isSaved) goBack() else hasFailedToSave = true
             }
         }
     }
@@ -90,11 +98,19 @@ private fun PanelHome(
     noticeCount: Int,
     onBack: () -> Unit,
     onOpen: (ParentRoute) -> Unit,
-    onReleased: (List<String>) -> Unit,
 ) {
-    val control = ParentControl(LocalContext.current)
+    val context = LocalContext.current
+    val control = ParentControl(context)
+    val hasUnsavedChanges by context.couto.storage.hasUnsavedChanges.collectAsState()
     val isPaused = snapshot != null && state.unlock.isPaused(snapshot.now.toInstant())
     Page(stringResource(R.string.for_parents), onBack) {
+        if (state.areRulesLost) {
+            StatusCard(R.drawable.ic_info, stringResource(R.string.rules_lost_title), stringResource(R.string.rules_lost_text))
+            SecondaryButton(stringResource(R.string.understood), onClick = control::acknowledgeLostRules)
+        }
+        if (hasUnsavedChanges) {
+            StatusCard(R.drawable.ic_info, stringResource(R.string.storage_full_title), stringResource(R.string.storage_full_text))
+        }
         if (snapshot?.hasUsageAccess == false) {
             StatusCard(R.drawable.ic_info, stringResource(R.string.no_access_title), stringResource(R.string.no_access_text))
             UsageAccessButton()
@@ -106,7 +122,7 @@ private fun PanelHome(
                 isPaused -> pausedText(state.unlock)
                 else -> stringResource(R.string.status_free)
             },
-            text = snapshot?.let { stringResource(R.string.used_today, durationText(it.usage.total)) }.orEmpty(),
+            text = snapshot?.let { stringResource(R.string.usage_today, durationText(it.usage.total)) }.orEmpty(),
         )
         if (snapshot?.decision?.screenLock == null) {
             PrimaryButton(stringResource(R.string.lock_action)) { onOpen(ParentRoute.Lock) }
@@ -129,7 +145,7 @@ private fun PanelHome(
             ) { onOpen(ParentRoute.Notices) }
             NavigationRow(stringResource(R.string.change_pin)) { onOpen(ParentRoute.ChangePin) }
         }
-        ReleaseButton(onReleased)
+        ReleaseButton()
     }
 }
 
@@ -142,26 +158,3 @@ private fun unreviewedText(state: LocalState): String? {
 @Composable
 private fun schedulesText(state: LocalState): String =
     if (state.rules.schedules.isEmpty()) stringResource(R.string.no_schedules) else state.rules.schedules.joinToString(", ") { it.name }
-
-@Composable
-private fun ReleaseButton(onReleased: (List<String>) -> Unit) {
-    val control = ParentControl(LocalContext.current)
-    val scope = rememberCoroutineScope()
-    var isAsking by remember { mutableStateOf(false) }
-    SecondaryButton(stringResource(R.string.release_action), isDangerous = true) { isAsking = true }
-    if (!isAsking) return
-    AlertDialog(
-        onDismissRequest = { isAsking = false },
-        title = { Text(stringResource(R.string.release_title)) },
-        text = { Text(stringResource(R.string.release_text)) },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    isAsking = false
-                    scope.launch { onReleased(control.release()) }
-                },
-            ) { Text(stringResource(R.string.release_action)) }
-        },
-        dismissButton = { TextButton(onClick = { isAsking = false }) { Text(stringResource(R.string.cancel)) } },
-    )
-}

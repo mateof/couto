@@ -59,6 +59,10 @@ private fun noticeText(notice: Notice): String {
         NoticeType.CLOCK_CHANGED -> stringResource(R.string.notice_clock_changed)
         NoticeType.REPEATED_FAILURES -> stringResource(R.string.notice_repeated_failures)
         NoticeType.RECOVERY_USED -> stringResource(R.string.notice_recovery_used)
+        NoticeType.STORAGE_FULL -> stringResource(R.string.storage_full_title)
+        NoticeType.DATA_RECOVERED -> stringResource(R.string.notice_data_recovered)
+        NoticeType.DATA_LOST -> stringResource(R.string.notice_data_lost)
+        NoticeType.RULES_LOST -> stringResource(R.string.rules_lost_title)
     }
 }
 
@@ -74,6 +78,7 @@ private fun openingText(opening: Opening): String {
         LiftedReason.ORDER -> R.string.lifted_order
         LiftedReason.DOWNTIME -> R.string.lifted_downtime
         LiftedReason.SCHOOL -> R.string.lifted_school
+        LiftedReason.USAGE_ACCESS -> R.string.lifted_usage_access
         LiftedReason.TOTAL_LIMIT -> R.string.lifted_total_limit
         LiftedReason.APP_LIMIT -> R.string.lifted_app_limit
         null -> R.string.lifted_nothing

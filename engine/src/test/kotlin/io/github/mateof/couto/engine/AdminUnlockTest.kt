@@ -26,10 +26,12 @@ class AdminUnlockTest {
         rules: RuleSet = RuleSet(),
         usage: DailyUsage = DailyUsage(now.toLocalDate()),
         unreviewed: Set<String> = emptySet(),
+        hasUsageAccess: Boolean = true,
     ) = decide(
         Situation(
             now, rules, usage, extra = null, lock, unlock, apps,
             essential = emptySet(), unreviewed = unreviewed, visible = emptySet(),
+            hasUsageAccess = hasUsageAccess,
         ),
     )
 
@@ -152,5 +154,19 @@ class AdminUnlockTest {
             decision(rules = RuleSet(appLimits = mapOf("game" to everyDay(0)))).inForce.mainReason,
         )
         assertNull(decision().inForce.mainReason)
+    }
+
+    @Test
+    fun `without usage access the admin can open the limits of today and tomorrow they block again`() {
+        val rules = RuleSet(totalLimit = everyDay(60), appLimits = mapOf("video" to everyDay(10)))
+        val closed = decision(rules = rules, hasUsageAccess = false)
+        val unlock = unlock(UnlockChoice.UntilLockedAgain, closed)
+
+        assertEquals(LiftedReason.USAGE_ACCESS, closed.inForce.mainReason)
+        assertTrue(decision(unlock = unlock, rules = rules, hasUsageAccess = false).blockedApps.isEmpty())
+        assertEquals(
+            apps,
+            decision(tuesday.plusDays(1), unlock = unlock, rules = rules, hasUsageAccess = false).blockedApps.keys,
+        )
     }
 }

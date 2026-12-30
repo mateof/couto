@@ -27,7 +27,16 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 
 ## Known limits
 
-- Android does not allow blocking some system apps, such as Google Play Store. Couto reports it in the notices. Anything installed from it stays blocked until you review it.
+- Android does not allow pausing some system apps, such as Google Play Store. Couto reports it in the notices and covers them when they are opened. Anything installed from it stays blocked until you review it.
+- Resetting the phone from the recovery menu removes Couto. It is also the only way out if both the PIN and the code are lost.
+- Browsers built into Settings or into the Wi-Fi sign-in page are neither counted nor blocked.
+- Time only counts while the app is on screen. Background audio and widgets do not add up.
+- Couto prevents changing the time in Settings, but it trusts the time received from the network. A network that forges it can bring limits forward or delay them.
+- No app can draw floating windows over the others. Normal notifications and toasts work.
+- During a lock, an allowed app cannot open others that are not allowed, including Settings. To pick files, allow the Files app too.
+- With several launchers installed, Android may ask which one to use after a lock.
+- On Android 13 or earlier, a dialer other than the system one cannot be blocked while it is the default.
+- Without usage access, time cannot be measured. Until it is back, apps with a limit are blocked and, if there is a total limit, so are all others except the always allowed ones.
 - If the app fails three times in 5 minutes, it releases the lock screen for 30 minutes so the phone stays usable. The other restrictions remain and a notice is recorded.
 
 ## What Couto will not do
@@ -71,7 +80,8 @@ adb shell am broadcast -a lock -n io.github.mateof.couto/.debug.DebugCommandRece
 | `schedule` | `--es start 22:00 --es end 07:00 --es app one,two` |
 | `extra` | `--ei minutes 15`, plus `--es app package` for a single app |
 | `receive-lock` | `--es id identifier` |
-| `rules-clear`, `lock`, `unlock`, `release`, `crash` | |
+| `rules-clear`, `lock`, `unlock`, `release`, `release-status`, `crash` | |
+| `refuse-resume` | `--es app package`: simulates that Android does not resume it. Without parameters, it stops simulating |
 | `abandon` | Stops being the administrator without undoing anything. For testing only |
 
 Add `--ei delaySeconds 10` to delay them. Results appear in `adb logcat -s CoutoDebug`.

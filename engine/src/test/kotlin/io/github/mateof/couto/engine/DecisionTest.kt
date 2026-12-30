@@ -22,9 +22,11 @@ class DecisionTest {
         unlock: AdminUnlock = AdminUnlock(),
         unreviewed: Set<String> = emptySet(),
         visible: Set<String> = emptySet(),
+        hasUsageAccess: Boolean = true,
     ) = Situation(
         now, rules, usage, extra, lock, unlock,
         apps = apps + "dialer", essential = setOf("dialer", "settings"), unreviewed = unreviewed, visible = visible,
+        hasUsageAccess = hasUsageAccess,
     )
 
     @Test
@@ -279,5 +281,39 @@ class DecisionTest {
             ),
             decision.countdowns,
         )
+    }
+
+    @Test
+    fun `without usage access every app of a total limit is blocked except the always allowed and essential ones`() {
+        val rules = RuleSet(apps = mapOf("chat" to AppAccess.ALWAYS), totalLimit = everyDay(60))
+
+        val decision = decide(situation(rules = rules, hasUsageAccess = false))
+
+        assertEquals(setOf("video", "game").associateWith { BlockReason.NO_USAGE_ACCESS }, decision.blockedApps)
+        assertNull(decision.screenLock)
+    }
+
+    @Test
+    fun `without usage access and without a total only apps with their own limit are blocked`() {
+        val rules = RuleSet(appLimits = mapOf("video" to everyDay(60)))
+
+        assertEquals(
+            mapOf("video" to BlockReason.NO_USAGE_ACCESS),
+            decide(situation(rules = rules, hasUsageAccess = false)).blockedApps,
+        )
+        assertTrue(decide(situation(hasUsageAccess = false)).blockedApps.isEmpty())
+    }
+
+    @Test
+    fun `without usage access extra time does not open what cannot be measured`() {
+        val decision = decide(
+            situation(
+                rules = RuleSet(totalLimit = everyDay(60)),
+                extra = ExtraTime(today, total = minutes(30), apps = mapOf("video" to minutes(30))),
+                hasUsageAccess = false,
+            ),
+        )
+
+        assertEquals(BlockReason.NO_USAGE_ACCESS, decision.blockedApps["video"])
     }
 }

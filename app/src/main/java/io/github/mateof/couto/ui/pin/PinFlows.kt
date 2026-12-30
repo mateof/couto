@@ -2,7 +2,6 @@ package io.github.mateof.couto.ui.pin
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import io.github.mateof.couto.R
 import io.github.mateof.couto.couto
 import io.github.mateof.couto.data.NoticeType
+import io.github.mateof.couto.security.CodeResult
 import io.github.mateof.couto.security.PinResult
 import io.github.mateof.couto.security.RecoveryCode
 import io.github.mateof.couto.ui.Page
@@ -56,6 +56,7 @@ private fun PinPage(onBack: () -> Unit, onForgotten: () -> Unit, onOpen: () -> U
     var attemptsLeft by remember { mutableStateOf<Int?>(null) }
     var locked by remember { mutableStateOf(Duration.ZERO) }
     var isChecking by remember { mutableStateOf(false) }
+    var isUnreadable by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -72,6 +73,7 @@ private fun PinPage(onBack: () -> Unit, onForgotten: () -> Unit, onOpen: () -> U
             pin = ""
             when (result) {
                 PinResult.Correct -> onOpen()
+                PinResult.Unreadable -> isUnreadable = true
                 is PinResult.Wrong -> attemptsLeft = result.attemptsLeft
                 is PinResult.Locked -> {
                     attemptsLeft = null
@@ -87,6 +89,7 @@ private fun PinPage(onBack: () -> Unit, onForgotten: () -> Unit, onOpen: () -> U
         PinPad(
             pin = pin,
             message = when {
+                isUnreadable -> stringResource(R.string.pin_unreadable)
                 locked > Duration.ZERO -> stringResource(R.string.pin_locked, countdownText(locked))
                 else -> attemptsLeft?.let { pluralStringResource(R.plurals.pin_wrong, it, it) }
             },
@@ -109,17 +112,24 @@ private fun RecoveryPage(onBack: () -> Unit, onDone: () -> Unit) {
     val app = LocalContext.current.couto
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf("") }
-    var isWrong by remember { mutableStateOf(false) }
-    var isAccepted by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<CodeResult?>(null) }
+    var hasFailedToSave by remember { mutableStateOf(false) }
     var isChecking by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onBack)
-    if (isAccepted) {
+    if (hasFailedToSave) {
+        NotSavedPage(onBack)
+        return
+    }
+    if (result == CodeResult.CORRECT) {
         NewPinFlow(onBack = onBack) { pin, newCode ->
             scope.launch {
-                withContext(Dispatchers.Default) { app.pinVault.save(pin, newCode) }
-                app.notices.add(NoticeType.RECOVERY_USED)
-                onDone()
+                if (withContext(Dispatchers.Default) { app.pinVault.save(pin, newCode) }) {
+                    app.notices.add(NoticeType.RECOVERY_USED)
+                    onDone()
+                } else {
+                    hasFailedToSave = true
+                }
             }
         }
         return
@@ -130,11 +140,17 @@ private fun RecoveryPage(onBack: () -> Unit, onDone: () -> Unit) {
             value = code,
             onValueChange = {
                 code = it
-                isWrong = false
+                result = null
             },
             label = { Text(stringResource(R.string.recovery_label)) },
-            isError = isWrong,
-            supportingText = { if (isWrong) Text(stringResource(R.string.recovery_wrong)) },
+            isError = result != null,
+            supportingText = {
+                when (result) {
+                    CodeResult.WRONG -> Text(stringResource(R.string.recovery_wrong))
+                    CodeResult.UNREADABLE -> Text(stringResource(R.string.recovery_unreadable))
+                    else -> Unit
+                }
+            },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Characters,
@@ -145,12 +161,17 @@ private fun RecoveryPage(onBack: () -> Unit, onDone: () -> Unit) {
         PrimaryButton(stringResource(R.string.next), enabled = code.isNotBlank() && !isChecking) {
             isChecking = true
             scope.launch {
-                isAccepted = withContext(Dispatchers.Default) { app.pinVault.isRecoveryCode(code) }
-                isWrong = !isAccepted
+                result = withContext(Dispatchers.Default) { app.pinVault.checkRecoveryCode(code) }
                 isChecking = false
             }
         }
     }
+}
+
+@Composable
+fun NotSavedPage(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    Page(stringResource(R.string.storage_full_title), onBack) { SupportText(stringResource(R.string.pin_not_saved)) }
 }
 
 @Composable
@@ -210,9 +231,7 @@ private fun RecoveryCodePage(onSaved: (String) -> Unit) {
     BackHandler {}
     Page(stringResource(R.string.code_title), onBack = null) {
         SupportText(stringResource(R.string.code_text))
-        SelectionContainer {
-            Text(code, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Monospace)
-        }
+        Text(code, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Monospace)
         SwitchRow(stringResource(R.string.code_written), isWrittenDown) { isWrittenDown = it }
         PrimaryButton(stringResource(R.string.next), enabled = isWrittenDown && !isSaving) {
             isSaving = true

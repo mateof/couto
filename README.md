@@ -27,7 +27,16 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 
 ## Límites conocidos
 
-- Android no deja bloquear algunas aplicaciones del sistema, como Google Play Store. Couto lo indica en los avisos. Lo que se instale desde ella queda bloqueado hasta que lo revises.
+- Android no deja pausar algunas aplicaciones del sistema, como Google Play Store. Couto lo indica en los avisos y muestra su aviso encima cuando se abren. Lo que se instale desde ella queda bloqueado hasta que lo revises.
+- Restablecer el móvil desde el menú de recuperación (*recovery*) quita Couto. Es también la única salida si se pierden el PIN y el código.
+- Los navegadores incluidos en los Ajustes o en la pantalla de acceso a una red wifi no cuentan ni se bloquean.
+- El tiempo solo cuenta con la aplicación en pantalla. El audio en segundo plano y los widgets no suman.
+- Couto impide cambiar la hora en los Ajustes, pero confía en la hora que recibe de la red. Una red que la falsifique puede adelantar o retrasar los límites.
+- Ninguna aplicación puede dibujar ventanas flotantes sobre las demás. Los avisos y los mensajes emergentes normales funcionan.
+- Durante un bloqueo, una aplicación permitida no puede abrir otras que no lo estén, tampoco los Ajustes. Para elegir ficheros, permite también la aplicación Archivos.
+- Si hay varios lanzadores instalados, Android puede preguntar cuál usar después de un bloqueo.
+- En Android 13 o anterior, un marcador que no sea el del sistema no se puede bloquear mientras sea el predeterminado.
+- Sin el permiso de acceso al uso no se puede medir el tiempo. Hasta que vuelva, se bloquean las aplicaciones con límite y, si hay límite total, todas menos las siempre permitidas.
 - Si la aplicación falla tres veces en 5 minutos, suelta la pantalla de bloqueo durante 30 minutos para no dejar el móvil inservible. Las demás restricciones siguen y queda un aviso.
 
 ## Lo que Couto no hará
@@ -71,7 +80,8 @@ adb shell am broadcast -a lock -n io.github.mateof.couto/.debug.DebugCommandRece
 | `schedule` | `--es start 22:00 --es end 07:00 --es app uno,dos` |
 | `extra` | `--ei minutes 15`, y `--es app paquete` si es para una sola |
 | `receive-lock` | `--es id identificador` |
-| `rules-clear`, `lock`, `unlock`, `release`, `crash` | |
+| `rules-clear`, `lock`, `unlock`, `release`, `release-status`, `crash` | |
+| `refuse-resume` | `--es app paquete`: simula que Android no la reactiva. Sin parámetros, deja de simularlo |
 | `abandon` | Deja de ser administrador sin deshacer nada. Solo para pruebas |
 
 Con `--ei delaySeconds 10` se retrasan. El resultado sale en `adb logcat -s CoutoDebug`.

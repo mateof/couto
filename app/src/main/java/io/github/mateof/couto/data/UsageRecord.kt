@@ -1,6 +1,5 @@
 package io.github.mateof.couto.data
 
-import android.content.Context
 import io.github.mateof.couto.engine.DailyUsage
 import io.github.mateof.couto.engine.VisibleActivity
 import io.github.mateof.couto.engine.VisibleApps
@@ -17,15 +16,7 @@ data class UsageRecord(
     val bootCount: Int,
 )
 
-class UsageStore(context: Context) {
-    private val file = JsonFile(context, "usage.json")
-
-    fun read(): UsageRecord? = file.read()?.toUsageRecord()
-
-    fun write(record: UsageRecord) = file.write(record.toJson())
-
-    fun clear() = file.delete()
-}
+fun Storage.usageFile(): StoredFile<UsageRecord> = file("usage.json", UsageRecord::toJson, JSONObject::toUsageRecord)
 
 private fun UsageRecord.toJson() = JSONObject()
     .put("day", usage.day.toString())

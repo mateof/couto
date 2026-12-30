@@ -11,6 +11,9 @@ class BaseRestrictions(private val context: Context) {
     private val policies = owner.policies
     private val admin = owner.admin
 
+    fun areApplied(): Boolean =
+        owner.isActive && policies.getUserRestrictions(admin).getBoolean(UserManager.DISALLOW_FACTORY_RESET)
+
     fun apply() {
         restrictions().forEach { policies.addUserRestriction(admin, it) }
         policies.setUninstallBlocked(admin, admin.packageName, true)
@@ -41,6 +44,7 @@ class BaseRestrictions(private val context: Context) {
             UserManager.DISALLOW_ADD_USER,
             UserManager.DISALLOW_CONFIG_DATE_TIME,
             UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY,
+            UserManager.DISALLOW_CREATE_WINDOWS,
         )
     }
 }

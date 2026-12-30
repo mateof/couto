@@ -17,6 +17,8 @@ data class PinAttempts(
 
     fun afterFailure(now: BootTime) = PinAttempts(failures + 1, now)
 
+    fun asLockout() = copy(failures = failures.coerceAtLeast(FREE_ATTEMPTS))
+
     fun lockRemaining(now: BootTime): Duration {
         val waited = if (now.bootCount == lastFailure.bootCount) {
             now.elapsed - lastFailure.elapsed
@@ -32,10 +34,12 @@ data class PinAttempts(
         return FIRST_LOCK.multipliedBy(1L shl doublings).coerceAtMost(LONGEST_LOCK)
     }
 
-    private companion object {
-        const val FREE_ATTEMPTS = 5
-        const val MAX_DOUBLINGS = 7
-        val FIRST_LOCK: Duration = Duration.ofSeconds(30)
-        val LONGEST_LOCK: Duration = Duration.ofHours(1)
+    companion object {
+        fun withOneLeft() = PinAttempts(FREE_ATTEMPTS - 1)
+
+        private const val FREE_ATTEMPTS = 5
+        private const val MAX_DOUBLINGS = 7
+        private val FIRST_LOCK: Duration = Duration.ofSeconds(30)
+        private val LONGEST_LOCK: Duration = Duration.ofHours(1)
     }
 }

@@ -1,7 +1,9 @@
 package io.github.mateof.couto.lock
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 
 object EmergencyDialer {
     private const val ACTION_EMERGENCY_DIAL = "com.android.phone.EmergencyDialer.DIAL"
@@ -9,12 +11,20 @@ object EmergencyDialer {
 
     val entryPoints = listOf(Intent(ACTION_EMERGENCY_DIAL), Intent(ACTION_POWER_MENU_EMERGENCY))
 
+    fun canOpen(context: Context): Boolean = findDialer(context) != null
+
     fun open(context: Context) {
-        val emergency = Intent(ACTION_EMERGENCY_DIAL)
-        val intent = when (emergency.resolveActivity(context.packageManager)) {
-            null -> Intent(Intent.ACTION_DIAL)
-            else -> emergency
+        val dialer = findDialer(context) ?: return
+        try {
+            context.startActivity(dialer.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (error: ActivityNotFoundException) {
+            Log.e("CoutoEmergency", "No dialer could be opened", error)
+        } catch (error: SecurityException) {
+            Log.e("CoutoEmergency", "The dialer cannot be opened", error)
         }
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    private fun findDialer(context: Context): Intent? =
+        listOf(Intent(ACTION_EMERGENCY_DIAL), Intent(Intent.ACTION_DIAL))
+            .firstOrNull { it.resolveActivity(context.packageManager) != null }
 }

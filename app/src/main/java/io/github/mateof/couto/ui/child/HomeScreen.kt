@@ -39,6 +39,7 @@ import io.github.mateof.couto.ui.StatusCard
 import io.github.mateof.couto.ui.SupportText
 import io.github.mateof.couto.ui.durationText
 import io.github.mateof.couto.ui.pausedText
+import io.github.mateof.couto.ui.setup.UsageAccessButton
 import io.github.mateof.couto.ui.timeText
 import java.time.Duration
 
@@ -65,6 +66,7 @@ fun HomeScreen(
     Page(stringResource(R.string.app_name), onBack = null) {
         if (!snapshot.hasUsageAccess) {
             StatusCard(R.drawable.ic_info, stringResource(R.string.no_access_title), stringResource(R.string.no_access_text))
+            UsageAccessButton()
         }
         if (unlock.isPaused(snapshot.now.toInstant())) {
             StatusCard(R.drawable.ic_info, pausedText(unlock), stringResource(R.string.paused_text))
@@ -170,6 +172,7 @@ fun blockReasonText(reason: BlockReason): String = stringResource(
         BlockReason.BLOCKED -> R.string.reason_blocked
         BlockReason.NOT_REVIEWED -> R.string.reason_not_reviewed
         BlockReason.SCREEN_LOCKED -> R.string.reason_screen_locked
+        BlockReason.NO_USAGE_ACCESS -> R.string.reason_no_usage_access
         BlockReason.APP_LIMIT -> R.string.reason_app_limit
         BlockReason.TOTAL_LIMIT -> R.string.reason_total_limit
     },

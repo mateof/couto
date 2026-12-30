@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.mateof.couto.R
+import io.github.mateof.couto.data.RULES_LOST_LOCK_ID
 import io.github.mateof.couto.engine.BlockReason
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.ScheduleKind
@@ -42,8 +43,10 @@ import io.github.mateof.couto.ui.SectionTitle
 import io.github.mateof.couto.ui.SupportText
 import io.github.mateof.couto.ui.appLabel
 import io.github.mateof.couto.ui.durationText
+import io.github.mateof.couto.ui.setup.UsageAccessButton
 import io.github.mateof.couto.ui.timeText
 import java.time.Duration
+import java.time.LocalDate
 
 @Composable
 fun LockScreen(
@@ -52,7 +55,7 @@ fun LockScreen(
     isInCall: Boolean,
     onOpenApp: (String) -> Unit,
     onReturnToCall: () -> Unit,
-    onEmergencyCall: () -> Unit,
+    onEmergencyCall: (() -> Unit)?,
     onUnlock: () -> Unit,
 ) {
     Notice(
@@ -61,7 +64,7 @@ fun LockScreen(
         text = lockText(reason, hasAllowedApps = allowedApps.isNotEmpty()),
         actions = {
             if (isInCall) SecondaryButton(stringResource(R.string.return_to_call), onClick = onReturnToCall)
-            PrimaryButton(stringResource(R.string.lock_emergency), onClick = onEmergencyCall)
+            if (onEmergencyCall != null) PrimaryButton(stringResource(R.string.lock_emergency), onClick = onEmergencyCall)
             TextButton(onClick = onUnlock, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.unlock_as_admin), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
             }
@@ -79,20 +82,37 @@ fun LockScreen(
 
 @Composable
 fun LimitScreen(app: String, reason: BlockReason?, rules: RuleSet, snapshot: DeviceSnapshot?, onClose: () -> Unit, onUnlock: () -> Unit) {
-    val today = snapshot?.now?.toLocalDate()
-    val isAppLimit = reason == BlockReason.APP_LIMIT
-    val limit = if (isAppLimit) rules.appLimits[app] else rules.totalLimit
     Notice(
         icon = R.drawable.ic_clock,
-        title = if (isAppLimit) stringResource(R.string.app_limit_title, appLabel(app)) else stringResource(R.string.total_limit_title),
-        text = today?.let { tomorrowText(limit?.on(it.plusDays(1))) }.orEmpty(),
+        title = limitTitle(app, reason),
+        text = limitText(app, reason, rules, snapshot?.now?.toLocalDate()),
         actions = {
+            if (reason == BlockReason.NO_USAGE_ACCESS) UsageAccessButton()
             PrimaryButton(stringResource(R.string.back_home), onClick = onClose)
             TextButton(onClick = onUnlock, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.unlock_as_admin), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
             }
         },
     )
+}
+
+@Composable
+private fun limitTitle(app: String, reason: BlockReason?): String = when (reason) {
+    BlockReason.APP_LIMIT -> stringResource(R.string.app_limit_title, appLabel(app))
+    BlockReason.TOTAL_LIMIT -> stringResource(R.string.total_limit_title)
+    BlockReason.NO_USAGE_ACCESS -> stringResource(R.string.no_access_title)
+    else -> stringResource(R.string.app_unavailable_title, appLabel(app))
+}
+
+@Composable
+private fun limitText(app: String, reason: BlockReason?, rules: RuleSet, today: LocalDate?): String {
+    val tomorrow = today?.plusDays(1)
+    return when (reason) {
+        BlockReason.APP_LIMIT -> tomorrow?.let { tomorrowText(rules.appLimits[app]?.on(it)) }.orEmpty()
+        BlockReason.TOTAL_LIMIT -> tomorrow?.let { tomorrowText(rules.totalLimit?.on(it)) }.orEmpty()
+        null -> ""
+        else -> blockReasonText(reason)
+    }
 }
 
 @Composable
@@ -174,7 +194,7 @@ private fun lockText(reason: ScreenLockReason?, hasAllowedApps: Boolean): String
         timeText(reason.window.end),
     )
     is ScreenLockReason.ByOrder ->
-        reason.order.until?.let { stringResource(R.string.lock_until, timeText(it)) } ?: stringResource(R.string.lock_text)
+        if (reason.order.id == RULES_LOST_LOCK_ID) stringResource(R.string.lock_rules_lost) else reason.order.until?.let { stringResource(R.string.lock_until, timeText(it)) } ?: stringResource(R.string.lock_text)
     null -> stringResource(R.string.lock_text)
 }
 

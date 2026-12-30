@@ -1,38 +1,58 @@
 package io.github.mateof.couto.control
 
 import android.content.Context
+import android.util.Log
+import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.couto
 import io.github.mateof.couto.data.Opening
+import io.github.mateof.couto.data.ReleaseStatus
+import io.github.mateof.couto.data.valueOrNull
 import io.github.mateof.couto.engine.AppInventory
 import io.github.mateof.couto.engine.InForce
 import io.github.mateof.couto.engine.LockOrder
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.UnlockChoice
 import io.github.mateof.couto.engine.grantExtra
+import io.github.mateof.couto.lock.ScreenLock
+import io.github.mateof.couto.monitor.MonitorService
+import io.github.mateof.couto.monitor.WatchdogJob
 import io.github.mateof.couto.policy.BaseRestrictions
 import io.github.mateof.couto.policy.DeviceRelease
+import io.github.mateof.couto.policy.ReleaseResult
+import io.github.mateof.couto.policy.ReleaseStep
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class ParentControl(private val context: Context) {
     private val app = context.couto
 
-    suspend fun completeSetup(pin: String, recoveryCode: String) = withContext(Dispatchers.Default) {
-        app.pinVault.save(pin, recoveryCode)
+    suspend fun completeSetup(pin: String, recoveryCode: String): Boolean = withContext(Dispatchers.Default) {
         app.catalog.refresh()
-        BaseRestrictions(context).apply()
-        app.store.update {
+        val isSaved = app.pinVault.save(pin, recoveryCode) && app.store.update {
             it.copy(isSetUp = true, inventory = AppInventory(known = app.catalog.controllable))
         }
-        app.monitor.evaluateSoon()
+        if (isSaved) {
+            app.releaseReport.show(ReleaseStatus.None)
+            BaseRestrictions(context).apply()
+            app.monitor.evaluateSoon()
+        } else {
+            app.store.clear()
+            app.pinVault.clear()
+        }
+        isSaved
     }
 
     fun changeRules(change: (RuleSet) -> RuleSet) {
-        app.store.update { it.copy(rules = change(it.rules)) }
+        app.store.update { it.copy(rules = change(it.rules), areRulesLost = false) }
         app.monitor.evaluateSoon()
+    }
+
+    fun acknowledgeLostRules() {
+        app.store.update { it.copy(areRulesLost = false) }
     }
 
     fun lock(until: Instant?) {
@@ -60,12 +80,39 @@ class ParentControl(private val context: Context) {
         app.monitor.evaluateSoon()
     }
 
-    suspend fun release(): List<String> = withContext(app.monitor.dispatcher) {
-        val pending = DeviceRelease(context).run()
-        app.monitor.forget()
-        app.store.clear()
-        app.pinVault.clear()
-        app.notices.clear()
-        pending
+    fun release(leavePausedApps: Boolean = false) {
+        app.releaseReport.show(ReleaseStatus.Running)
+        app.scope.launch(app.monitor.dispatcher) {
+            when (val result = deviceRelease().run(leavePausedApps)) {
+                is ReleaseResult.StillPaused -> {
+                    app.releaseReport.show(ReleaseStatus.StillPaused(result.apps))
+                    app.monitor.appsChanged()
+                }
+                is ReleaseResult.Released -> {
+                    app.forgetEverything()
+                    app.releaseReport.show(ReleaseStatus.Done(result.pausedApps, result.failedSteps.toSet()))
+                }
+            }
+        }
     }
+
+    fun cancelRelease() = app.releaseReport.show(ReleaseStatus.None)
+
+    private fun deviceRelease() = DeviceRelease(
+        suspender = app.suspender,
+        suspendedByCouto = { app.suspendedApps.read().valueOrNull().orEmpty() },
+        steps = {
+            listOf(
+                ReleaseStep("monitor") { MonitorService.stop(context) },
+                ReleaseStep("watchdog") { WatchdogJob.cancel(context) },
+                ReleaseStep("screen_lock") { ScreenLock(context).deactivate() },
+                ReleaseStep("launcher") { app.roles.releaseLauncher() },
+            ) + BaseRestrictions(context).releaseSteps()
+        },
+        clearDeviceOwner = ::clearDeviceOwner,
+        onFailure = { step, error -> Log.e("CoutoRelease", "Could not undo $step", error) },
+    )
+
+    @Suppress("DEPRECATION")
+    private fun clearDeviceOwner() = DeviceOwner(context).policies.clearDeviceOwnerApp(context.packageName)
 }

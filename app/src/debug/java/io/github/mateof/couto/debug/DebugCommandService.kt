@@ -63,7 +63,9 @@ class DebugCommandService : Service() {
             "lock" -> control.lock(null)
             "receive-lock" -> receiveLock(intent.getStringExtra("id")!!)
             "unlock" -> control.open(UnlockChoice.UntilLockedAgain, couto.monitor.snapshot.value!!.decision.inForce)
-            "release" -> runBlocking { control.release() }
+            "release" -> control.release()
+            "refuse-resume" -> (application as DebugCoutoApp).refusedApp = app
+            "release-status" -> couto.releaseReport.status.value
             "abandon" -> abandon()
             "crash" -> handler.post { error("Crash requested over adb") }
             else -> "unknown command"

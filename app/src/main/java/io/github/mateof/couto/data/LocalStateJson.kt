@@ -27,6 +27,7 @@ fun LocalState.toJson() = JSONObject()
     .put("extra", extra?.toJson())
     .put("knownApps", inventory.known.toJsonStrings())
     .put("unreviewedApps", inventory.unreviewed.toJsonStrings())
+    .put("areRulesLost", areRulesLost)
 
 fun JSONObject.toLocalState() = LocalState(
     isSetUp = getBoolean("isSetUp"),
@@ -35,6 +36,7 @@ fun JSONObject.toLocalState() = LocalState(
     unlock = getJSONObject("unlock").toAdminUnlock(),
     extra = getOrNull("extra", JSONObject::getJSONObject)?.toExtraTime(),
     inventory = AppInventory(strings("knownApps"), strings("unreviewedApps")),
+    areRulesLost = getBoolean("areRulesLost"),
 )
 
 private fun RuleSet.toJson() = JSONObject()

@@ -11,7 +11,7 @@ sealed interface ScreenLockReason {
     data class BySchedule(val window: ScheduleWindow) : ScreenLockReason
 }
 
-enum class BlockReason { BLOCKED, NOT_REVIEWED, SCREEN_LOCKED, APP_LIMIT, TOTAL_LIMIT }
+enum class BlockReason { BLOCKED, NOT_REVIEWED, SCREEN_LOCKED, NO_USAGE_ACCESS, APP_LIMIT, TOTAL_LIMIT }
 
 data class Situation(
     val now: ZonedDateTime,
@@ -24,6 +24,7 @@ data class Situation(
     val essential: Set<String>,
     val unreviewed: Set<String>,
     val visible: Set<String>,
+    val hasUsageAccess: Boolean,
 )
 
 data class Decision(
@@ -61,7 +62,7 @@ private class Decider(private val situation: Situation) {
         val countdowns = countdowns(blockedApps.keys, screenLock)
         return Decision(
             screenLock = screenLock,
-            inForce = InForce(order, windows, spentLimits()),
+            inForce = InForce(order, windows, closedLimits(), isUsageUnknown = !situation.hasUsageAccess),
             lockAllowedApps = if (screenLock == null) emptySet() else apps - blockedApps.keys,
             blockedApps = blockedApps,
             totalRemaining = budget.totalRemaining,
@@ -77,16 +78,19 @@ private class Decider(private val situation: Situation) {
     private fun isInForce(lock: LockOrder): Boolean =
         !unlock.opens(lock, instant) && lock.until?.isAfter(instant) != false
 
-    private fun spentLimits(): LiftedLimits {
+    private fun closedLimits(): LiftedLimits {
         val day = situation.usage.day
         if (isUnlocked) return LiftedLimits(day)
         return LiftedLimits(
             day = day,
-            total = rules.totalLimit?.on(day)?.takeIf { budget.totalRemaining == Duration.ZERO },
-            apps = rules.appLimits.filterKeys { it in apps && budget.ownRemaining(it) == Duration.ZERO }
+            total = rules.totalLimit?.on(day)?.takeIf { isClosed(budget.totalRemaining) },
+            apps = rules.appLimits.filterKeys { it in apps && isClosed(budget.ownRemaining(it)) }
                 .mapNotNull { (app, limit) -> limit.on(day)?.let { app to it } }.toMap(),
         )
     }
+
+    private fun isClosed(remaining: Duration?): Boolean =
+        remaining == Duration.ZERO || (remaining != null && !situation.hasUsageAccess)
 
     private fun blockReason(app: String): BlockReason? {
         val access = rules.apps[app]
@@ -96,7 +100,8 @@ private class Decider(private val situation: Situation) {
             order != null -> BlockReason.SCREEN_LOCKED
             access == AppAccess.ALWAYS -> null
             windows.any { app !in it.schedule.allowedApps } -> BlockReason.SCREEN_LOCKED
-            isUnlocked || budget.remaining(app) != Duration.ZERO -> null
+            isUnlocked || !isClosed(budget.remaining(app)) -> null
+            !situation.hasUsageAccess -> BlockReason.NO_USAGE_ACCESS
             budget.ownRemaining(app) == Duration.ZERO -> BlockReason.APP_LIMIT
             else -> BlockReason.TOTAL_LIMIT
         }

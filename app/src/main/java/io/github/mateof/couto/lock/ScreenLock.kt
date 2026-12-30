@@ -10,17 +10,27 @@ import android.content.pm.PackageManager
 import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.policy.EssentialPackages
 
-class ScreenLock(private val context: Context) {
+interface LockScreenControl {
+    val isActive: Boolean
+
+    fun isLockedWith(allowedApps: Set<String>): Boolean
+
+    fun activate(allowedApps: Set<String>)
+
+    fun deactivate()
+}
+
+class ScreenLock(private val context: Context) : LockScreenControl {
     private val owner = DeviceOwner(context)
     private val lockActivity = ComponentName(context, LockActivity::class.java)
 
-    val isActive: Boolean
+    override val isActive: Boolean
         get() = owner.policies.isLockTaskPermitted(context.packageName)
 
-    fun isLockedWith(allowedApps: Set<String>): Boolean =
+    override fun isLockedWith(allowedApps: Set<String>): Boolean =
         isActive && owner.policies.getLockTaskPackages(owner.admin).toSet() == packagesFor(allowedApps)
 
-    fun activate(allowedApps: Set<String>) {
+    override fun activate(allowedApps: Set<String>) {
         val wasActive = isActive
         owner.policies.setLockTaskPackages(owner.admin, packagesFor(allowedApps).toTypedArray())
         if (wasActive) return
@@ -28,7 +38,9 @@ class ScreenLock(private val context: Context) {
             owner.admin,
             DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
                 DevicePolicyManager.LOCK_TASK_FEATURE_HOME or
-                DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD,
+                DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD or
+                DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or
+                DevicePolicyManager.LOCK_TASK_FEATURE_BLOCK_ACTIVITY_START_IN_TASK,
         )
         setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
         owner.policies.addPersistentPreferredActivity(owner.admin, homeFilter(), lockActivity)
@@ -44,14 +56,14 @@ class ScreenLock(private val context: Context) {
         )
     }
 
-    fun deactivate() {
+    override fun deactivate() {
         owner.policies.clearPackagePersistentPreferredActivities(owner.admin, context.packageName)
         setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
         owner.policies.setLockTaskPackages(owner.admin, emptyArray())
     }
 
     private fun packagesFor(allowedApps: Set<String>): Set<String> =
-        EssentialPackages(context).callPackages() + allowedApps + context.packageName
+        EssentialPackages(context).run { callPackages() + systemDialogs() } + allowedApps + context.packageName
 
     private fun setLockActivityState(state: Int) {
         context.packageManager.setComponentEnabledSetting(

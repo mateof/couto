@@ -1,6 +1,5 @@
 package io.github.mateof.couto.data
 
-import android.content.Context
 import io.github.mateof.couto.engine.LiftedReason
 import io.github.mateof.couto.engine.UnlockChoice
 import java.time.Duration
@@ -22,6 +21,10 @@ enum class NoticeType(val key: String) {
     CLOCK_CHANGED("hora_cambiada"),
     REPEATED_FAILURES("fallos_app"),
     RECOVERY_USED("codigo_usado"),
+    STORAGE_FULL("sin_espacio"),
+    DATA_RECOVERED("datos_recuperados"),
+    DATA_LOST("datos_perdidos"),
+    RULES_LOST("reglas_perdidas"),
 }
 
 data class Opening(val reason: LiftedReason?, val choice: UnlockChoice)
@@ -34,9 +37,9 @@ data class Notice(
     val opening: Opening? = null,
 )
 
-class NoticeLog(context: Context, private val now: () -> Instant) {
-    private val file = JsonFile(context, "notices.json")
-    private val current = MutableStateFlow(file.read()?.toNotices().orEmpty())
+class NoticeLog(storage: Storage, private val now: () -> Instant) {
+    private val file = storage.file("notices.json", List<Notice>::toJson, JSONObject::toNotices)
+    private val current = MutableStateFlow(file.read().valueOrNull().orEmpty())
 
     val notices: StateFlow<List<Notice>> = current.asStateFlow()
 
@@ -47,9 +50,10 @@ class NoticeLog(context: Context, private val now: () -> Instant) {
 
     @Synchronized
     private fun add(notice: Notice) {
-        val changed = (current.value + notice).takeLast(MAX_NOTICES)
-        file.write(changed.toJson())
+        val others = current.value.filterNot { notice.app != null && it.type == notice.type && it.app == notice.app }
+        val changed = (others + notice).takeLast(MAX_NOTICES)
         current.value = changed
+        file.save(changed)
     }
 
     @Synchronized
@@ -96,6 +100,7 @@ private val reasonKeys = mapOf(
     LiftedReason.ORDER to "orden",
     LiftedReason.DOWNTIME to "descanso",
     LiftedReason.SCHOOL to "escuela",
+    LiftedReason.USAGE_ACCESS to "permiso_uso",
     LiftedReason.TOTAL_LIMIT to "limite_total",
     LiftedReason.APP_LIMIT to "limite_app",
 )

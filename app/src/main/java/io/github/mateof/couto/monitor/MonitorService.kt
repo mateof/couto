@@ -38,6 +38,8 @@ class MonitorService : Service() {
         registerReceivers()
         if (couto.store.state.value.isSetUp) BaseRestrictions(this).apply()
         WatchdogJob.schedule(this)
+        val screenLock = ScreenLock(this)
+        if (screenLock.isActive) screenLock.show()
     }
 
     override fun onDestroy() {
@@ -53,8 +55,6 @@ class MonitorService : Service() {
             notification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
         )
-        val screenLock = ScreenLock(this)
-        if (screenLock.isActive) screenLock.show()
         couto.monitor.evaluateSoon()
         return START_STICKY
     }

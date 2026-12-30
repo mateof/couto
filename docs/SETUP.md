@@ -2,7 +2,7 @@
 
 > **Restablecer el móvil borra todo su contenido**: fotos, mensajes, aplicaciones y cuentas. Haz antes una copia de seguridad.
 
-> **Guarda el PIN y el código de recuperación fuera del móvil.** Sin ellos no podrás cambiar los límites ni quitar Couto desde el teléfono.
+> **Guarda el PIN y el código de recuperación fuera del móvil.** Sin ellos no podrás cambiar los límites ni quitar Couto desde el teléfono. La única salida será restablecerlo desde el menú de recuperación (*recovery*).
 
 ## Qué necesitas
 
@@ -29,7 +29,7 @@
 
    Debe responder `Success: Device owner set to package io.github.mateof.couto/.admin.AdminReceiver`.
 
-6. Abre Couto y completa el asistente: permite el acceso al uso en los Ajustes, crea un PIN de 6 a 12 cifras y apunta el código de recuperación. Las restricciones se activan al terminar. La versión publicada también desactiva entonces la depuración USB.
+6. Abre Couto y completa el asistente: permite el acceso al uso en los Ajustes, permite que funcione sin límite de batería, crea un PIN de 6 a 12 cifras y apunta el código de recuperación. Las restricciones se activan al terminar. La versión publicada también desactiva entonces la depuración USB.
 7. Añade las cuentas que necesites.
 8. En «Para padres», elige los límites, los horarios y las aplicaciones.
 
@@ -53,12 +53,18 @@ Si has olvidado el PIN, toca «He olvidado el PIN» y usa el código de recupera
 | `there are already some accounts on the device` | Quita todas las cuentas o restablece el móvil |
 | `there are already several users on the device` | Quita los demás usuarios y perfiles |
 | Couto dice «Falta preparar este móvil» | Repite el paso 5 y lee la respuesta |
+| «Couto no puede contar el tiempo» | Toca «Abrir Ajustes» y permite el acceso al uso. Las aplicaciones con límite se liberan al momento |
+| «No queda espacio» | Libera espacio. Las reglas siguen aplicándose, pero los últimos cambios se pierden si el móvil se reinicia antes |
+| «Couto no ha podido leer sus reglas» | Desbloquea con el PIN y vuelve a crear los límites y los horarios |
+| «No se puede leer el PIN» | Usa el código de recuperación. Si tampoco se puede leer, restablece el móvil desde el menú de recuperación |
 
 ## Quitar Couto
 
-1. Abre Couto, entra en «Para padres» y toca «Liberar este móvil». Quita las restricciones, reactiva las aplicaciones, borra los datos de Couto y deja de ser administrador.
+1. Abre Couto, entra en «Para padres» y toca «Liberar este móvil». Reactiva las aplicaciones, quita las restricciones, borra los datos de Couto y deja de ser administrador.
 2. Desinstala Couto como cualquier otra aplicación.
 
-Si Couto avisa de que una aplicación no se pudo reactivar, **no basta con reiniciar ni con desinstalar Couto**. Repite el paso 5 de la preparación, que exige un móvil sin cuentas, completa el asistente y vuelve a liberarlo. La otra salida es restablecer el móvil.
+Si alguna aplicación no se reactiva, Couto se detiene antes de quitar nada, conserva el PIN y las reglas y muestra cuáles faltan. Toca «Reintentar».
+
+«Liberar igualmente» termina y las deja en pausa. Después **no basta con reiniciar ni con desinstalar Couto**. Repite el paso 5 de la preparación, que exige un móvil sin cuentas, completa el asistente y vuelve a liberarlo. La otra salida es restablecer el móvil.
 
 La variante de desarrollo y la publicada tienen el mismo identificador y distinta firma: no se puede instalar una encima de la otra.

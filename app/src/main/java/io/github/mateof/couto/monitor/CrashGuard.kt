@@ -1,40 +1,55 @@
 package io.github.mateof.couto.monitor
 
-import android.content.Context
 import android.os.Process
-import io.github.mateof.couto.data.JsonFile
+import io.github.mateof.couto.data.Storage
 import io.github.mateof.couto.data.getOrNull
+import io.github.mateof.couto.data.valueOrNull
 import java.time.Duration
 import kotlin.system.exitProcess
 import org.json.JSONArray
 import org.json.JSONObject
 
-class CrashGuard(context: Context, private val onRepeatedFailures: () -> Unit) {
-    private val file = JsonFile(context, "crashes.json")
-    private var crashes = file.read()?.toCrashes() ?: Crashes()
+class CrashGuard(
+    storage: Storage,
+    private val now: () -> Long,
+    private val releaseLock: () -> Unit,
+    private val reportRepeatedFailures: () -> Unit,
+) {
+    private val file = storage.file("crashes.json", Crashes::toJson, JSONObject::toCrashes)
+    private val crashes by lazy { CurrentCrashes(file.read().valueOrNull() ?: Crashes()) }
 
     fun install() {
         Thread.setDefaultUncaughtExceptionHandler { _, _ ->
             try {
-                record(System.currentTimeMillis())
+                record()
             } finally {
                 endProcessWithoutDialog()
             }
         }
     }
 
-    fun isLockReleased(): Boolean = crashes.isLockReleased(System.currentTimeMillis())
+    fun isLockReleased(): Boolean = crashes.value.isLockReleased(now())
+
+    fun record() {
+        val moment = now()
+        crashes.value = crashes.value.afterCrash(moment)
+        val isReleased = crashes.value.releasedAtMillis == moment
+        if (isReleased) releaseLock()
+        val isCounted = file.save(crashes.value)
+        if (!isReleased && !isCounted) releaseLock()
+        if (isReleased || !isCounted) reportRepeatedFailures()
+    }
+
+    fun forget() {
+        crashes.value = Crashes()
+    }
 
     private fun endProcessWithoutDialog() {
         Process.killProcess(Process.myPid())
         exitProcess(CRASH_EXIT_CODE)
     }
 
-    private fun record(now: Long) {
-        crashes = crashes.afterCrash(now)
-        file.write(crashes.toJson())
-        if (crashes.releasedAtMillis == now) onRepeatedFailures()
-    }
+    private class CurrentCrashes(@Volatile var value: Crashes)
 
     private companion object {
         const val CRASH_EXIT_CODE = 10

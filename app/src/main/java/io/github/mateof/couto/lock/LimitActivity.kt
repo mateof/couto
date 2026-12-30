@@ -3,7 +3,7 @@ package io.github.mateof.couto.lock
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
@@ -11,12 +11,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.mateof.couto.ProtectedActivity
 import io.github.mateof.couto.couto
 import io.github.mateof.couto.ui.child.LimitScreen
 import io.github.mateof.couto.ui.parent.AdminUnlockFlow
 import io.github.mateof.couto.ui.theme.CoutoTheme
 
-class LimitActivity : ComponentActivity() {
+class LimitActivity : ProtectedActivity() {
     private var app by mutableStateOf("")
     private var isUnlocking by mutableStateOf(false)
 
@@ -37,12 +38,13 @@ class LimitActivity : ComponentActivity() {
                     AdminUnlockFlow(inForce) { isUnlocking = false }
                     return@CoutoTheme
                 }
+                BackHandler(onBack = ::goHome)
                 LimitScreen(
                     app = app,
                     reason = blockedApps?.get(app),
                     rules = state.rules,
                     snapshot = snapshot,
-                    onClose = ::finishAndRemoveTask,
+                    onClose = ::goHome,
                     onUnlock = { isUnlocking = true },
                 )
             }
@@ -52,15 +54,32 @@ class LimitActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         app = intent.getStringExtra(EXTRA_APP).orEmpty()
+        shownApp = app
+    }
+
+    override fun onStart() {
+        super.onStart()
+        shownApp = app
     }
 
     override fun onStop() {
         super.onStop()
+        shownApp = null
         if (!isChangingConfigurations) isUnlocking = false
+    }
+
+    private fun goHome() {
+        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finishAndRemoveTask()
     }
 
     companion object {
         private const val EXTRA_APP = "app"
+
+        @Volatile
+        private var shownApp: String? = null
+
+        fun isShowingAny(apps: Collection<String>): Boolean = shownApp in apps
 
         fun intent(context: Context, app: String): Intent =
             Intent(context, LimitActivity::class.java)

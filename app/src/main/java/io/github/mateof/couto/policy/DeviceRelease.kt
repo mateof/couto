@@ -1,37 +1,50 @@
 package io.github.mateof.couto.policy
 
-import android.content.Context
-import android.util.Log
-import io.github.mateof.couto.admin.DeviceOwner
-import io.github.mateof.couto.lock.ScreenLock
-import io.github.mateof.couto.monitor.MonitorService
-import io.github.mateof.couto.monitor.WatchdogJob
+private const val RESUME_ATTEMPTS = 3
 
-class DeviceRelease(private val context: Context) {
-    private val owner = DeviceOwner(context)
-    private val suspender = PackageSuspender(context)
+class ReleaseStep(val name: String, val run: () -> Unit)
 
-    fun run(): List<String> = runEveryStep(
-        steps(),
-        onFailure = { step, error -> Log.e("CoutoRelease", "Could not undo $step", error) },
-    )
+sealed interface ReleaseResult {
+    data class StillPaused(val apps: Set<String>) : ReleaseResult
+    data class Released(val pausedApps: Set<String>, val failedSteps: List<String>) : ReleaseResult
+}
 
-    private fun steps(): List<ReleaseStep> =
-        listOf(
-            ReleaseStep("monitor") { MonitorService.stop(context) },
-            ReleaseStep("watchdog") { WatchdogJob.cancel(context) },
-            ReleaseStep("screen_lock") { ScreenLock(context).deactivate() },
-        ) +
-            suspender.suspended().map { app -> ReleaseStep(app) { resume(app) } } +
-            BaseRestrictions(context).releaseSteps() +
-            ReleaseStep("device_owner", ::clearDeviceOwner)
-
-    private fun resume(app: String) {
-        check(suspender.setSuspended(setOf(app), false).isEmpty()) { "$app is still suspended" }
+class DeviceRelease(
+    private val suspender: AppSuspender,
+    private val suspendedByCouto: () -> Set<String>,
+    private val steps: () -> List<ReleaseStep>,
+    private val clearDeviceOwner: () -> Unit,
+    private val onFailure: (String, Throwable) -> Unit,
+) {
+    fun run(leavePausedApps: Boolean): ReleaseResult {
+        val pausedApps = resumeApps()
+        if (pausedApps.isNotEmpty() && !leavePausedApps) return ReleaseResult.StillPaused(pausedApps)
+        val failedSteps = (steps() + ReleaseStep("device_owner", clearDeviceOwner)).mapNotNull(::runOrReport)
+        return ReleaseResult.Released(pausedApps, failedSteps)
     }
 
-    @Suppress("DEPRECATION")
-    private fun clearDeviceOwner() {
-        owner.policies.clearDeviceOwnerApp(owner.admin.packageName)
+    private fun resumeApps(): Set<String> {
+        val ours = suspendedByCouto()
+        var pending = suspender.suspended()
+        repeat(RESUME_ATTEMPTS) {
+            val refused = pending.filterNot(::canResume).toSet()
+            pending = pending.filter { suspender.isSuspended(it) && (it in ours || it in refused) }.toSet()
+        }
+        return pending
+    }
+
+    private fun canResume(app: String): Boolean = try {
+        suspender.setSuspended(setOf(app), false).isEmpty()
+    } catch (error: RuntimeException) {
+        onFailure(app, error)
+        false
+    }
+
+    private fun runOrReport(step: ReleaseStep): String? = try {
+        step.run()
+        null
+    } catch (error: RuntimeException) {
+        onFailure(step.name, error)
+        step.name
     }
 }

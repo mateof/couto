@@ -24,17 +24,18 @@ import io.github.mateof.couto.ui.child.VisibleData
 import io.github.mateof.couto.ui.pin.NewPinFlow
 import kotlinx.coroutines.launch
 
-private enum class SetupStep { WELCOME, USAGE_ACCESS, PIN, VISIBILITY }
+private enum class SetupStep { WELCOME, USAGE_ACCESS, BATTERY, PIN, VISIBILITY }
 
 private data class Secrets(val pin: String, val recoveryCode: String)
 
 @Composable
-fun SetupFlow(hasUsageAccess: Boolean, data: VisibleData) {
+fun SetupFlow(hasUsageAccess: Boolean, isBatteryUnrestricted: Boolean, data: VisibleData) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(SetupStep.WELCOME) }
     var secrets by remember { mutableStateOf<Secrets?>(null) }
     var isFinishing by remember { mutableStateOf(false) }
+    var hasFailedToSave by remember { mutableStateOf(false) }
 
     when (step) {
         SetupStep.WELCOME -> Page(stringResource(R.string.welcome_title), onBack = null) {
@@ -44,19 +45,29 @@ fun SetupFlow(hasUsageAccess: Boolean, data: VisibleData) {
         }
         SetupStep.USAGE_ACCESS -> {
             BackHandler { step = SetupStep.WELCOME }
-            UsageAccessPage(hasUsageAccess, onBack = { step = SetupStep.WELCOME }) { step = SetupStep.PIN }
+            UsageAccessPage(hasUsageAccess, onBack = { step = SetupStep.WELCOME }) { step = SetupStep.BATTERY }
         }
-        SetupStep.PIN -> NewPinFlow(onBack = { step = SetupStep.USAGE_ACCESS }) { pin, recoveryCode ->
+        SetupStep.BATTERY -> {
+            BackHandler { step = SetupStep.USAGE_ACCESS }
+            BatteryPage(isBatteryUnrestricted, onBack = { step = SetupStep.USAGE_ACCESS }) { step = SetupStep.PIN }
+        }
+        SetupStep.PIN -> NewPinFlow(onBack = { step = SetupStep.BATTERY }) { pin, recoveryCode ->
             secrets = Secrets(pin, recoveryCode)
             step = SetupStep.VISIBILITY
         }
         SetupStep.VISIBILITY -> Page(stringResource(R.string.visibility_title), onBack = null) {
             BackHandler {}
             VisibilityContent(data)
+            if (hasFailedToSave) {
+                StatusCard(R.drawable.ic_info, stringResource(R.string.storage_full_title), stringResource(R.string.setup_not_saved))
+            }
             PrimaryButton(stringResource(R.string.finish), enabled = !isFinishing) {
                 isFinishing = true
                 secrets?.let {
-                    scope.launch { ParentControl(context).completeSetup(it.pin, it.recoveryCode) }
+                    scope.launch {
+                        hasFailedToSave = !ParentControl(context).completeSetup(it.pin, it.recoveryCode)
+                        isFinishing = false
+                    }
                 }
             }
         }
@@ -73,6 +84,22 @@ private fun UsageAccessPage(hasAccess: Boolean, onBack: () -> Unit, onNext: () -
             UsageAccessButton()
         }
         PrimaryButton(stringResource(R.string.next), enabled = hasAccess, onClick = onNext)
+    }
+}
+
+@Composable
+private fun BatteryPage(isUnrestricted: Boolean, onBack: () -> Unit, onNext: () -> Unit) {
+    val context = LocalContext.current
+    Page(stringResource(R.string.battery_title), onBack) {
+        SupportText(stringResource(R.string.battery_text))
+        if (isUnrestricted) {
+            StatusCard(R.drawable.ic_check, stringResource(R.string.access_granted), stringResource(R.string.battery_granted_text))
+        } else {
+            SecondaryButton(stringResource(R.string.battery_allow)) {
+                context.startActivity(BatteryExemption.request(context))
+            }
+        }
+        PrimaryButton(stringResource(R.string.next), onClick = onNext)
     }
 }
 
