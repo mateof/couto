@@ -42,6 +42,7 @@ enum class OrderType(val key: String, val lifetime: Duration) {
 
 data class ReceivedOrder(
     val id: String,
+    val version: Long,
     val type: OrderType,
     val askedAt: Instant,
     val createdAt: Instant,
@@ -52,11 +53,13 @@ data class ReceivedOrder(
         get() = createdAt + minOf(validity, type.lifetime)
 }
 
+data class ReceivedOrders(val orders: List<ReceivedOrder>, val isComplete: Boolean)
+
 data class ReceivedState(
     val rules: ReceivedRules?,
     val order: PanelOrder?,
     val requests: ReceivedRequests?,
-    val phoneOrders: List<ReceivedOrder>,
+    val phoneOrders: ReceivedOrders,
     val problems: List<String>,
 )
 
@@ -119,7 +122,7 @@ private class StateReader(
         val rules = readRules()
         val order = readOrder()
         val requests = readRequests()
-        val phoneOrders = items(ORDERS).orEmpty().mapNotNull { understand(ORDERS, it) { item -> item.toReceivedOrder() } }
+        val phoneOrders = readPhoneOrders()
         return ReceivedState(rules, order, requests, phoneOrders, problems.distinct())
     }
 
@@ -162,6 +165,14 @@ private class StateReader(
         )
     }
 
+    private fun readPhoneOrders(): ReceivedOrders {
+        val items = items(ORDERS)
+        return ReceivedOrders(
+            orders = items.orEmpty().mapNotNull { understand(ORDERS, it) { item -> item.toReceivedOrder() } },
+            isComplete = items != null && ORDERS !in incomplete,
+        )
+    }
+
     private fun items(collection: String): List<JSONObject>? {
         val array = collections.optJSONArray(collection) ?: return null
         val items = List(array.length(), array::opt)
@@ -181,6 +192,7 @@ private class StateReader(
         if (data.text("tipo") in laterOrders) return null
         return ReceivedOrder(
             id = text("id"),
+            version = wholeOrNull("version") ?: throw Misunderstood("version"),
             type = data.choice("tipo", OrderType.entries.associateBy { it.key }),
             askedAt = data.momentOrNull("pedidaEn") ?: throw Misunderstood("pedidaEn"),
             createdAt = momentOrNull("updatedAt") ?: throw Misunderstood("updatedAt"),

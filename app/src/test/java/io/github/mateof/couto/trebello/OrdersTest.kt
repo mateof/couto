@@ -6,6 +6,7 @@ import io.github.mateof.couto.data.TestStorage
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import java.util.Collections
 import java.util.concurrent.CompletableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -33,6 +35,9 @@ class OrdersTest {
     private lateinit var outbox: Outbox
     private lateinit var trebello: Trebello
 
+    private val panel = Collections.synchronizedMap(LinkedHashMap<String, JSONObject>())
+    private var truncated = ""
+
     @Volatile
     private var elapsed = 0L
 
@@ -44,7 +49,8 @@ class OrdersTest {
             Answer(201, """{"token":"tbd_app.secret","device":{"id":"d1"},"app":{"name":"Couto"},"lanUrl":null,"serverTime":$SERVER_TIME}"""),
             state(),
         )
-        server.unprepared = Answer(304)
+        server.answerState = ::panelState
+        server.answerBatch = ::savePanel
         assertEquals(PairResult.LINKED, runBlocking { trebello.pair(server.address, "ABCDEFGHJK") })
         scope.launch { trebello.run() }
     }
@@ -85,8 +91,32 @@ class OrdersTest {
         "ordenes":[${orders.joinToString()}]}}""",
     )
 
+    private fun panelState(request: Received): Answer {
+        val listed = panel.values.filter { it.optJSONObject("data")?.opt("estado") !in setOf("confirmada", "fallida", "caducada") }
+        val body = JSONObject(state(*listed.map(JSONObject::toString).toTypedArray()).body).put("truncated", JSONArray("[$truncated]")).toString()
+        val etag = "\"${listed.map { it.opt("id") to it.opt("data").toString() }.hashCode()}$truncated\""
+        return if (request.headers["if-none-match"] == etag) Answer(304) else Answer(200, body, mapOf("ETag" to etag))
+    }
+
+    private fun savePanel(batch: Received): Answer {
+        val results = batch.operations.map { operation ->
+            val id = operation.optString("id")
+            if (id in panel) edit(id, operation.getJSONObject("data").getString("estado"))
+            JSONObject().put("ok", true).put("id", id).put("version", panel[id]?.getInt("version") ?: 1)
+        }
+        return Answer(200, JSONObject().put("results", JSONArray(results)).toString())
+    }
+
+    private fun edit(id: String, status: String) {
+        val record = checkNotNull(panel[id])
+        val data = record.getJSONObject("data")
+        if (data.getString("estado") == status) return
+        panel[id] = JSONObject(record.toString()).put("version", record.getInt("version") + 1).put("updatedAt", SERVER_TIME).put("data", JSONObject(data.toString()).put("estado", status))
+    }
+
     private fun receive(vararg orders: String) {
-        server.answer(state(*orders))
+        panel.clear()
+        orders.forEach { panel[JSONObject(it).get("id").toString()] = JSONObject(it) }
         sync()
     }
 
@@ -192,7 +222,7 @@ class OrdersTest {
         phone.whileActing = {}
 
         restart()
-        receive(order("liberar", status = "enviada"))
+        sync()
 
         waitFor("enviada", "fallida")
         assertEquals("interrumpida", answers().last().getString("error"))
@@ -217,8 +247,7 @@ class OrdersTest {
         Thread.sleep(200)
         assertEquals(emptyList<String>(), phone.actions)
 
-        server.answerBatch = answerEach { null }
-        server.answer(Answer(304))
+        server.answerBatch = ::savePanel
         sync()
 
         waitUntil { phone.actions == listOf("release") }
@@ -230,8 +259,205 @@ class OrdersTest {
 
         receive(order("liberar"))
 
-        waitUntil { "fallida" in statuses() }
+        waitUntil { statuses().isNotEmpty() }
+        Thread.sleep(200)
         assertEquals(emptyList<String>(), phone.actions)
+    }
+
+    @Test
+    fun `no order that the server refuses is done or stays in memory however many there are`() {
+        server.answerBatch = answerEach { """{"ok":false,"status":403,"error":"forbidden"}""".takeIf { _ -> it.getString("collection") == ORDERS } }
+        val orders = List(90) { order(listOf("liberar", "sonar", "informar")[it % 3], "o$it") }
+
+        receive(*orders.toTypedArray())
+        repeat(5) {
+            elapsed += 1_000
+            sync()
+        }
+
+        assertTrue(orders.indices.all { statuses("o$it") == listOf("enviada") })
+        assertTrue(outbox.waiting.none { it.collection == ORDERS })
+        Thread.sleep(300)
+        assertEquals(emptyList<String>(), phone.actions)
+        assertFalse(JSONObject(File(storage.main, "orders.json").readText()).getJSONArray("orders").let { list -> List(list.length(), list::getJSONObject) }.any { it.isNull("answer") })
+    }
+
+    @Test
+    fun `an order withdrawn before the phone could answer is neither done nor written over`() {
+        listOf("liberar", "sonar", "informar").forEach { type ->
+            server.answerBatch = { Answer(500, "oops") }
+            receive(order(type, type))
+            waitUntil { statuses(type).isNotEmpty() }
+            edit(type, "caducada")
+            server.batches.clear()
+            server.answerBatch = ::savePanel
+
+            sync()
+            sync()
+
+            Thread.sleep(200)
+            assertEquals(type, emptyList<String>(), statuses(type))
+            assertEquals(type, emptyList<String>(), phone.actions)
+            assertEquals("caducada", panel.getValue(type).getJSONObject("data").getString("estado"))
+        }
+    }
+
+    @Test
+    fun `an order withdrawn while the phone was off is not written over when it starts again`() {
+        server.answerBatch = { Answer(500, "oops") }
+        receive(order("liberar"))
+        waitUntil { statuses().isNotEmpty() }
+        edit("o1", "caducada")
+        server.batches.clear()
+        server.answerBatch = ::savePanel
+
+        restart()
+        sync()
+        sync()
+
+        Thread.sleep(200)
+        assertEquals(emptyList<String>(), statuses())
+        assertEquals(emptyList<String>(), phone.actions)
+    }
+
+    @Test
+    fun `an order withdrawn just before the phone says that it was received is not done`() {
+        server.answerBatch = { batch ->
+            if ("enviada" in batch.body) edit("o1", "caducada")
+            savePanel(batch)
+        }
+
+        receive(order("liberar"))
+
+        waitFor("enviada", "caducada")
+        Thread.sleep(200)
+        assertEquals(emptyList<String>(), phone.actions)
+        assertEquals("caducada", panel.getValue("o1").getJSONObject("data").getString("estado"))
+    }
+
+    @Test
+    fun `an order withdrawn while it waits its turn is not done`() {
+        val ringing = CompletableFuture<Unit>()
+        phone.whileActing = { ringing.await() }
+        receive(order("sonar", "first", createdAt = SERVER_TIME - 1), order("liberar", "second"))
+        waitUntil { phone.actions == listOf("ring") }
+
+        edit("second", "caducada")
+        sync()
+        ringing.complete(Unit)
+
+        waitFor("enviada", "confirmada", id = "first")
+        Thread.sleep(200)
+        assertEquals(listOf("enviada"), statuses("second"))
+        assertEquals(listOf("ring"), phone.actions)
+    }
+
+    @Test
+    fun `releasing waits until a later reading still shows the order`() {
+        listOf(Answer(500, "oops"), Answer(304), Answer(200, "{}"), state().let { it.copy(body = it.body.replace("\"truncated\":[]", "\"truncated\":[\"ordenes\"]")) }).forEachIndexed { index, answer ->
+            val id = "o$index"
+            server.answerBatch = { batch ->
+                if ("enviada" in batch.body) server.unprepared = answer.also { server.answerState = null }
+                savePanel(batch)
+            }
+            receive(order("liberar", id))
+            waitUntil { "enviada" in statuses(id) }
+            sync()
+            Thread.sleep(200)
+            assertEquals("$answer", emptyList<String>(), phone.actions)
+
+            elapsed += 25 * 60 * MINUTE
+            sync()
+            server.answerState = ::panelState
+            sync()
+            waitFor("enviada", "caducada", id = id)
+            assertEquals("$answer", emptyList<String>(), phone.actions)
+        }
+    }
+
+    @Test
+    fun `releasing is confirmed even when the state has not changed since the phone last read it`() {
+        server.answerBatch = { batch ->
+            savePanel(batch)
+            Answer(500, "the answer was lost")
+        }
+        receive(order("liberar"))
+        waitUntil { statuses().isNotEmpty() }
+        sync()
+        assertEquals(emptyList<String>(), phone.actions)
+
+        server.answerBatch = ::savePanel
+        sync()
+        sync()
+
+        waitUntil { phone.actions == listOf("release") }
+    }
+
+    @Test
+    fun `a reading older than the answer of the phone does not confirm the release`() {
+        val old = state(order("liberar"))
+        server.answerBatch = { batch -> savePanel(batch).also { server.answerState = { old } } }
+        receive(order("liberar"))
+        waitUntil { "enviada" in statuses() }
+        sync()
+        Thread.sleep(200)
+        assertEquals(emptyList<String>(), phone.actions)
+
+        server.answerState = ::panelState
+        sync()
+
+        waitUntil { phone.actions == listOf("release") }
+    }
+
+    @Test
+    fun `an interrupted order that a truncated list does not show is not written over`() {
+        phone.whileActing = { CompletableFuture<Unit>().await() }
+        receive(order("liberar"))
+        waitUntil { phone.actions == listOf("release") }
+        edit("o1", "caducada")
+        truncated = "\"ordenes\""
+        server.batches.clear()
+
+        restart()
+        sync()
+        sync()
+
+        Thread.sleep(200)
+        assertEquals(emptyList<String>(), statuses())
+        assertEquals("caducada", panel.getValue("o1").getJSONObject("data").getString("estado"))
+    }
+
+    @Test
+    fun `answering an order does not give it more time`() {
+        server.answerBatch = { batch ->
+            savePanel(batch)
+            Answer(500, "the answer was lost")
+        }
+        receive(order("liberar", createdAt = SERVER_TIME - 23 * 60 * MINUTE))
+        waitUntil { statuses().isNotEmpty() }
+        sync()
+
+        elapsed += 61 * MINUTE
+        server.answerBatch = ::savePanel
+        sync()
+
+        waitUntil { "caducada" in statuses() }
+        assertEquals(emptyList<String>(), phone.actions)
+    }
+
+    @Test
+    fun `a truncated list that still shows the order lets it be released and one that hides another withdraws nothing`() {
+        truncated = "\"ordenes\""
+        server.answerBatch = { Answer(500, "oops") }
+        receive(order("liberar"))
+        waitUntil { statuses().isNotEmpty() }
+        server.answer(state().let { it.copy(body = it.body.replace("\"truncated\":[]", "\"truncated\":[\"ordenes\"]")) })
+        sync()
+        server.answerBatch = ::savePanel
+
+        sync()
+
+        waitUntil { phone.actions == listOf("release") }
     }
 
     @Test
@@ -338,12 +564,14 @@ class OrdersTest {
     fun `orders of a later version are left as they are and strange ones do nothing`() {
         val strange = listOf(
             order("formatear", "a"), order("liberar", "b", validity = "\"mucha\""), order("liberar", "c", validity = 0), order("liberar", "d", status = "hecha"),
-            """{"id":"e","updatedAt":$SERVER_TIME,"data":null}""", """{"id":7,"updatedAt":$SERVER_TIME,"data":{"tipo":"liberar"}}""",
+            """{"id":"e","updatedAt":$SERVER_TIME,"data":null}""", """{"id":7,"updatedAt":$SERVER_TIME,"data":{"tipo":"liberar"}}""", """{"id":"g","updatedAt":$SERVER_TIME,"data":{"tipo":"liberar","pedidaEn":$SERVER_TIME,"vigencia":600,"estado":"creada"}}""",
             """{"id":"f","data":{"tipo":"liberar","pedidaEn":$SERVER_TIME,"vigencia":600,"estado":"creada"}}""", "null", "[]",
         )
-        receive(order("ubicar", "x"), order("desinstalar", "y"), order("actualizar", "z"), *strange.toTypedArray(), order("sonar"))
+        val all = state(order("ubicar", "x"), order("desinstalar", "y"), order("actualizar", "z"), *strange.toTypedArray(), order("sonar"))
+        server.answerState = { all }
+        sync()
 
-        waitFor("enviada", "confirmada")
+        waitUntil { "confirmada" in statuses() }
         assertEquals(setOf("o1"), server.batches.flatMap { it.operations }.filter { it.getString("collection") == ORDERS }.map { it.getString("id") }.toSet())
         assertEquals(listOf("ring"), phone.actions)
         assertTrue(trebello.status.value.misunderstood.none { "/x" in it || "/y" in it || "/z" in it })

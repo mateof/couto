@@ -36,8 +36,8 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Los navegadores incluidos en los Ajustes o en la pantalla de acceso a una red wifi no cuentan ni se bloquean.
 - El tiempo solo cuenta con la aplicación en pantalla. El audio en segundo plano y los widgets no suman.
 - Couto impide cambiar la hora en los Ajustes, pero confía en la hora que recibe de la red. Una red que la falsifique puede adelantar o retrasar los límites.
-- Si se corta la conexión en directo con Trebello, un cambio puede tardar 1 minuto con la pantalla encendida y hasta 9 apagada, o hasta que se encienda. Si con la pantalla apagada el corte no se nota, hasta 15.
-- Hacer sonar el móvil funciona en silencio, pero no con el modo «No molestar» en silencio total. Trebello lo indica como fallo.
+- Si se corta la conexión en directo con Trebello, un cambio puede tardar 1 minuto con la pantalla encendida y hasta 9 apagada, o hasta que se encienda. Si el corte no se nota al momento, unos 2 minutos con la pantalla encendida y hasta 15 apagada.
+- Hacer sonar el móvil funciona en silencio, pero no si «No molestar» silencia las alarmas. Trebello lo indica como fallo.
 - Ninguna aplicación puede dibujar ventanas flotantes sobre las demás. Los avisos y los mensajes emergentes normales funcionan.
 - Durante un bloqueo, una aplicación permitida no puede abrir otras que no lo estén, tampoco los Ajustes. Para elegir ficheros, permite también la aplicación Archivos.
 - Si hay varios lanzadores instalados, Android puede preguntar cuál usar después de un bloqueo.

@@ -91,13 +91,14 @@ class ParentControl(private val context: Context) {
         app.releaseReport.show(ReleaseStatus.Running)
         return app.scope.launch(app.monitor.dispatcher) {
             val result = deviceRelease().run(leavePausedApps)
-            onFinished(result)
             when (result) {
                 is ReleaseResult.StillPaused -> {
                     app.releaseReport.show(ReleaseStatus.StillPaused(result.apps))
                     app.monitor.appsChanged()
+                    onFinished(result)
                 }
                 is ReleaseResult.Released -> {
+                    onFinished(result)
                     app.forgetEverything()
                     app.releaseReport.show(ReleaseStatus.Done(result.pausedApps, result.pausedByOthers, result.failedSteps.toSet()))
                 }

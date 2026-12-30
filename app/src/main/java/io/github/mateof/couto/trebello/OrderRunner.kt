@@ -17,7 +17,19 @@ private val longestTrip = Duration.ofMinutes(10)
 
 private data class OrderRecord(val id: String, val answer: String? = null)
 
-private class AcceptedOrder(val link: Link, val order: ReceivedOrder, val deadlineMillis: Long)
+private data class AcceptedOrder(
+    val link: Link,
+    val order: ReceivedOrder,
+    val deadlineMillis: Long,
+    val deliveredVersion: Long? = null,
+    val isStillWanted: Boolean = false,
+) {
+    val needsReading: Boolean
+        get() = order.type == OrderType.RELEASE && deliveredVersion != null && !isStillWanted
+
+    val isReady: Boolean
+        get() = deliveredVersion != null && !needsReading
+}
 
 class OrderRunner(
     storage: Storage,
@@ -30,34 +42,62 @@ class OrderRunner(
     private val file = storage.file("orders.json", Format(List<OrderRecord>::toJson, JSONObject::toRecords))
     private var records = file.read().valueOrNull().orEmpty()
     private var accepted = emptyList<AcceptedOrder>()
-    private val ready = Channel<AcceptedOrder>(Channel.UNLIMITED)
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    val needsReading: Boolean
+        @Synchronized get() = accepted.any { it.needsReading }
 
     init {
-        records.filter { it.answer == null }.forEach { finish(it.id, failed("interrumpida")) }
+        records.filter { it.answer == null }.forEach { abandon(it.id) }
     }
 
-    fun receive(link: Link, orders: List<ReceivedOrder>, now: Instant) = orders.sortedBy { it.createdAt }.forEach { order ->
+    fun receive(link: Link, received: ReceivedOrders, now: Instant) {
+        if (received.isComplete) withdrawAllBut(received.orders.map { it.id }.toSet())
+        received.orders.sortedBy { it.createdAt }.forEach { receive(link, it, now) }
+    }
+
+    private fun receive(link: Link, order: ReceivedOrder, now: Instant) {
         val known = find(order.id)
         when {
-            known != null -> known.answer?.let { send(order.id, it) }
+            known != null -> if (known.answer == null) refresh(order, now) else send(order.id, known.answer)
             !order.isNew -> finish(order.id, failed("interrumpida"))
             Duration.between(order.askedAt, order.createdAt) > longestTrip -> finish(order.id, failed("retrasada"))
             !now.isBefore(order.expiresAt) -> finish(order.id, expired())
             !keep(OrderRecord(order.id)) -> finish(order.id, failed("sin_guardar"))
-            else -> accept(AcceptedOrder(link, order, elapsedMillis() + Duration.between(now, order.expiresAt).toMillis()))
+            else -> accept(AcceptedOrder(link, order, deadline(order, now)))
         }
     }
 
-    @Synchronized
-    fun startDelivered() {
-        val unsent = outbox.waiting.filter { it.collection == ORDERS }.map { it.key }.toSet()
-        val (waiting, delivered) = accepted.partition { it.order.id in unsent }
-        accepted = waiting
-        delivered.forEach(ready::trySend)
+    fun delivered(versions: Map<String, Long>, refused: Set<String>) {
+        val sent = synchronized(this) { accepted.filter { it.order.id in versions && it.deliveredVersion == null } }
+        sent.forEach { delivery ->
+            val version = versions.getValue(delivery.order.id)
+            if (version > delivery.order.version + 1) {
+                drop(delivery.order.id)
+                finish(delivery.order.id, expired())
+            } else {
+                change(delivery.order.id) { it.copy(deliveredVersion = version) }
+            }
+        }
+        synchronized(this) { accepted.map { it.order.id }.filter { it in refused } }.forEach(::abandon)
+    }
+
+    fun startReady() {
+        val expired = synchronized(this) { accepted.filter { elapsedMillis() >= it.deadlineMillis } }
+        expired.forEach {
+            drop(it.order.id)
+            finish(it.order.id, expired())
+        }
+        wake.trySend(Unit)
     }
 
     suspend fun run(onAnswered: () -> Unit, deliver: suspend (Link) -> Unit) {
-        for (next in ready) {
+        while (true) {
+            val next = takeReady()
+            if (next == null) {
+                wake.receive()
+                continue
+            }
             val answer = answerTo(next, deliver) ?: continue
             if (find(next.order.id) == null) continue
             finish(next.order.id, answer)
@@ -73,7 +113,7 @@ class OrderRunner(
     }
 
     private suspend fun answerTo(next: AcceptedOrder, deliver: suspend (Link) -> Unit): JSONObject? = when {
-        !isWanted(next) -> failed("interrumpida")
+        !links.whileCurrent(next.link, { it }) {} -> failed("interrumpida")
         elapsedMillis() >= next.deadlineMillis -> expired()
         else -> try {
             phone.keepAwake().use { execute(next, deliver) }
@@ -101,9 +141,41 @@ class OrderRunner(
         return answer(problem)
     }
 
-    private fun isWanted(next: AcceptedOrder): Boolean {
-        val isRefused = outbox.refusals.value.any { it.collection == ORDERS && it.key == next.order.id }
-        return !isRefused && find(next.order.id) == OrderRecord(next.order.id) && links.whileCurrent(next.link, { it }) {}
+    private fun withdrawAllBut(listed: Set<String>) {
+        synchronized(this) {
+            val withdrawn = accepted.map { it.order.id }.filter { it !in listed }.toSet()
+            accepted = accepted.filter { it.order.id !in withdrawn }
+            records = records.filter { it.id !in withdrawn }
+            if (withdrawn.isNotEmpty()) file.save(records)
+        }
+        outbox.waiting.filter { it.collection == ORDERS && it.key !in listed && JSONObject(it.data).getString("estado") != "confirmada" }
+            .forEach { outbox.remove(ORDERS, it.key) }
+    }
+
+    private fun refresh(order: ReceivedOrder, now: Instant) = change(order.id) {
+        val isStillWanted = it.isStillWanted || it.deliveredVersion?.let { version -> order.version >= version } == true
+        it.copy(order = order, deadlineMillis = minOf(it.deadlineMillis, deadline(order, now)), isStillWanted = isStillWanted)
+    }
+
+    private fun deadline(order: ReceivedOrder, now: Instant) = elapsedMillis() + Duration.between(now, order.expiresAt).toMillis()
+
+    private fun abandon(id: String) {
+        drop(id)
+        keep(OrderRecord(id, failed("interrumpida").toString()))
+        outbox.remove(ORDERS, id)
+    }
+
+    @Synchronized
+    private fun takeReady(): AcceptedOrder? = accepted.firstOrNull { it.isReady }?.also { drop(it.order.id) }
+
+    @Synchronized
+    private fun drop(id: String) {
+        accepted = accepted.filter { it.order.id != id }
+    }
+
+    @Synchronized
+    private fun change(id: String, change: (AcceptedOrder) -> AcceptedOrder) {
+        accepted = accepted.map { if (it.order.id == id) change(it) else it }
     }
 
     private fun accept(order: AcceptedOrder) {

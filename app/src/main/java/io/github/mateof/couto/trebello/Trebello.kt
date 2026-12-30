@@ -80,7 +80,7 @@ class Trebello(
     private val events: EventStream,
     private val orders: OrderRunner,
 ) {
-    private val uploader = Uploader(links, outbox, store, api)
+    private val uploader = Uploader(links, outbox, store, api, orders)
     private val turn = Mutex()
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val current = MutableStateFlow(SyncStatus())
@@ -261,7 +261,7 @@ class Trebello(
             phone.reportFailure(error)
             Failure(SyncProblem.UNEXPECTED_ANSWER)
         }
-        orders.startDelivered()
+        orders.startReady()
         events.checkConnection()
         if (!canSync()) return
         if (failure == null) {
@@ -276,7 +276,9 @@ class Trebello(
     private fun exchange(link: Link): Failure? {
         val token = links.token(link) ?: return Failure(SyncProblem.TOKEN_LOST)
         val failure = if (plan.takeReading(phone.isInteractive)) download(link, token) else null
-        return failure ?: upload(link, token)
+        if (failure != null) return failure
+        val wasReadingNeeded = orders.needsReading
+        return upload(link, token).also { if (orders.needsReading && !wasReadingNeeded) plan.askNow() }
     }
 
     private fun upload(link: Link, token: String): Failure? {
@@ -290,7 +292,7 @@ class Trebello(
     }
 
     private fun download(link: Link, token: String): Failure? =
-        when (val reply = api.state(link.servers, token, etag)) {
+        when (val reply = api.state(link.servers, token, etag.takeUnless { orders.needsReading })) {
             is Reply.Success -> receive(link, reply)
             Reply.Unchanged -> null
             Reply.Revoked -> null.also { links.revoke(link) }

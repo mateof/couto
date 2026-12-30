@@ -1,6 +1,5 @@
 package io.github.mateof.couto.trebello
 
-import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -10,10 +9,9 @@ private const val RING_MILLIS = 10_000
 
 class Ringer(context: Context) {
     private val audio = context.getSystemService(AudioManager::class.java)
-    private val notifications = context.getSystemService(NotificationManager::class.java)
 
     suspend fun ring(): String? {
-        if (notifications.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE) return "silencio_total"
+        if (audio.isStreamMute(AudioManager.STREAM_ALARM)) return "alarma_silenciada"
         val previousVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
         val tone = ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME)
         try {

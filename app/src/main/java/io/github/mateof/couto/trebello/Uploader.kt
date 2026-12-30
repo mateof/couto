@@ -17,6 +17,7 @@ class Uploader(
     private val outbox: Outbox,
     private val store: StateStore,
     private val api: DeviceApi,
+    private val orders: OrderRunner,
 ) {
     fun upload(link: Link, token: String): Failure? {
         repeat(MOST_BATCHES) {
@@ -46,7 +47,7 @@ class Uploader(
 
     private fun isolate(link: Link, token: String, batch: List<Outgoing>, error: String): Failure? {
         if (batch.size == 1) {
-            finish(link, sent = emptyList(), refused = mapOf(batch.single() to error))
+            finish(link, sent = emptyMap(), refused = mapOf(batch.single() to error))
             return null
         }
         val half = (batch.size + 1) / 2
@@ -56,13 +57,13 @@ class Uploader(
     private fun settle(link: Link, batch: List<Outgoing>, body: JSONObject?): Failure? {
         val results = body?.optJSONArray("results")?.let { List(it.length(), it::optJSONObject) }
         if (results?.size != batch.size) return Failure(SyncProblem.UNEXPECTED_ANSWER)
-        val sent = mutableListOf<Outgoing>()
+        val sent = mutableMapOf<Outgoing, Long?>()
         val refused = mutableMapOf<Outgoing, String>()
         var isRevoked = false
         batch.zip(results).forEach { (outgoing, result) ->
             val error = result?.opt("error") as? String
             when {
-                result?.opt("ok") == true -> sent += outgoing
+                result?.opt("ok") == true -> sent[outgoing] = (result.opt("version") as? Number)?.toLong()
                 error == "device_revoked" -> isRevoked = true
                 error != null && (result.opt("status") == BAD_REQUEST || result.opt("status") == FORBIDDEN) -> refused[outgoing] = error
                 else -> outbox.pause(outgoing.collection, askedWait(result) ?: usualPause)
@@ -76,13 +77,17 @@ class Uploader(
     private fun askedWait(result: JSONObject?): Duration? =
         (result?.optJSONObject("details")?.opt("retryAfterSeconds") as? Number)?.toLong()?.let(Duration::ofSeconds)
 
-    private fun finish(link: Link, sent: List<Outgoing>, refused: Map<Outgoing, String>) {
+    private fun finish(link: Link, sent: Map<Outgoing, Long?>, refused: Map<Outgoing, String>) {
         links.whileCurrent(link, { it }) { record(link, sent, refused) }
     }
 
-    private fun record(link: Link, sent: List<Outgoing>, refused: Map<Outgoing, String>) {
-        outbox.settle(sent, refused)
-        if (sent.any { it.collection == KEYS }) links.unlockKeySent(link)
+    private fun record(link: Link, sent: Map<Outgoing, Long?>, refused: Map<Outgoing, String>) {
+        outbox.settle(sent.keys, refused)
+        orders.delivered(
+            versions = sent.filterKeys { it.collection == ORDERS }.entries.associate { it.key.key to (it.value ?: Long.MAX_VALUE) },
+            refused = refused.keys.filter { it.collection == ORDERS }.map { it.key }.toSet(),
+        )
+        if (sent.keys.any { it.collection == KEYS }) links.unlockKeySent(link)
         if (refused.keys.any { it.collection == KEYS }) outbox.pause(KEYS, Duration.ofHours(1))
         val refusedRequests = refused.keys.filter { it.collection == REQUESTS }.map { it.askedAt() }.toSet()
         if (refusedRequests.isEmpty()) return

@@ -34,6 +34,7 @@ class FakeServer : AutoCloseable {
     val received = ConcurrentLinkedQueue<Received>()
     val batches = ConcurrentLinkedQueue<Received>()
     var unprepared = Answer(500, "no answer prepared")
+    var answerState: ((Received) -> Answer)? = null
     var beforeAnswering: () -> Unit = {}
 
     val followers = ConcurrentLinkedQueue<Received>()
@@ -114,7 +115,7 @@ class FakeServer : AutoCloseable {
         } else {
             received += request
             beforeAnswering()
-            answers.poll() ?: unprepared
+            answers.poll() ?: answerState?.takeIf { "/state " in line }?.invoke(request) ?: unprepared
         }
         Thread.sleep(answer.delayMillis)
         val head = "HTTP/1.1 ${answer.status} Status\r\nConnection: close\r\nContent-Length: ${answer.announcedBytes}\r\n" +

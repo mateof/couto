@@ -36,8 +36,8 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - Browsers built into Settings or into the Wi-Fi sign-in page are neither counted nor blocked.
 - Time only counts while the app is on screen. Background audio and widgets do not add up.
 - Couto prevents changing the time in Settings, but it trusts the time received from the network. A network that forges it can bring limits forward or delay them.
-- If the live connection with Trebello is lost, a change can take 1 minute with the screen on and up to 9 with it off, or until it is turned on. If the loss goes unnoticed with the screen off, up to 15.
-- Ringing the phone works in silent mode, but not with Do Not Disturb in total silence. Trebello shows it as failed.
+- If the live connection with Trebello is lost, a change can take 1 minute with the screen on and up to 9 with it off, or until it is turned on. If the loss is not noticed right away, about 2 minutes with the screen on and up to 15 with it off.
+- Ringing the phone works in silent mode, but not if Do Not Disturb silences alarms. Trebello shows it as failed.
 - No app can draw floating windows over the others. Normal notifications and toasts work.
 - During a lock, an allowed app cannot open others that are not allowed, including Settings. To pick files, allow the Files app too.
 - With several launchers installed, Android may ask which one to use after a lock.

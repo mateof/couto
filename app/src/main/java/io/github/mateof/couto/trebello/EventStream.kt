@@ -58,12 +58,15 @@ class EventStream(
     @Volatile
     private var heardAtMillis = 0L
     private var allowedFromMillis = 0L
+    private var followedToken: String? = null
 
     suspend fun run(onFollowing: (Boolean) -> Unit, onSync: () -> Unit) {
         val targets = combine(links.link, network, ::Pair).distinctUntilChanged { (old, oldNetwork), (new, newNetwork) ->
             oldNetwork == newNetwork && old?.servers == new?.servers && old?.sealedToken == new?.sealedToken
         }
         targets.collectLatest { (link) ->
+            if (link?.sealedToken != followedToken) allowedFromMillis = 0
+            followedToken = link?.sealedToken
             val token = link?.let(links::token)
             if (link != null && token != null) follow(link, token, onFollowing, onSync)
         }
@@ -81,14 +84,7 @@ class EventStream(
         while (true) {
             waitUntil(maxOf(retryAtMillis, allowedFromMillis))
             val startedAt = elapsedMillis()
-            val reply = try {
-                listen(link, token, onFollowing, onSync)
-            } finally {
-                if (isOpen) {
-                    isOpen = false
-                    onFollowing(false)
-                }
-            }
+            val reply = listen(link, token, onFollowing, onSync)
             if (reply == Reply.Revoked) {
                 links.revoke(link)
                 return onFollowing(false)
@@ -106,13 +102,25 @@ class EventStream(
         val call = EventCall()
         val reading = async(Dispatchers.IO) {
             try {
-                api.events(link.servers, token, call, onHeard = { heardAtMillis = elapsedMillis() }) { event ->
-                    if (event == ServerEvent.READY) {
-                        isOpen = true
-                        onFollowing(true)
-                    }
-                    onSync()
-                }
+                api.events(
+                    servers = link.servers,
+                    token = token,
+                    call = call,
+                    onHeard = { heardAtMillis = elapsedMillis() },
+                    onEvent = { event ->
+                        if (event == ServerEvent.READY) {
+                            isOpen = true
+                            onFollowing(true)
+                        }
+                        onSync()
+                    },
+                    onClosed = {
+                        if (isOpen) {
+                            isOpen = false
+                            onFollowing(false)
+                        }
+                    },
+                )
             } catch (error: RuntimeException) {
                 phone.reportFailure(error)
                 Reply.NoConnection

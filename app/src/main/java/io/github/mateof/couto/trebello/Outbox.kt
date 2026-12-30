@@ -61,6 +61,10 @@ class Outbox(storage: Storage, private val elapsedMillis: () -> Long) {
     }
 
     @Synchronized
+    fun remove(collection: String, key: String) =
+        save(content.copy(waiting = content.waiting.filterNot { it.collection == collection && it.key == key }))
+
+    @Synchronized
     fun nextBatch(first: Outgoing?): List<Outgoing> {
         val batch = mutableListOf<Outgoing>()
         var bytes = emptyBatchBytes

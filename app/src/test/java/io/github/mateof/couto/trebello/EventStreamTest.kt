@@ -4,6 +4,7 @@ import io.github.mateof.couto.data.LocalState
 import io.github.mateof.couto.data.StateStore
 import io.github.mateof.couto.data.TestStorage
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -261,5 +262,81 @@ class EventStreamTest {
         assertEquals(listOf(ServerEvent.SYNC, ServerEvent.REVOKED), read)
         assertEquals(11, heard)
         assertThrows(IOException::class.java) { "x".repeat(2_000).byteInputStream().readEvents({}, {}) }
+    }
+
+    @Test
+    fun `after a minute connected the first wait is short again`() {
+        fun cut(stableMillis: Long, followers: Int) {
+            waitUntil { server.followers.size == followers && server.following == 1 }
+            Thread.sleep(100)
+            elapsed += stableMillis
+            server.hangUp()
+            waitUntil { server.following == 0 }
+            Thread.sleep(200)
+        }
+        run()
+        cut(0, followers = 1)
+        elapsed += 1_000
+        retry()
+        cut(0, followers = 2)
+        elapsed += 1_000
+        retry()
+        assertEquals(2, server.followers.size)
+        elapsed += 1_000
+        retry()
+
+        cut(60_000, followers = 3)
+        elapsed += 1_000
+        retry()
+
+        waitUntil { server.followers.size == 4 }
+    }
+
+    @Test
+    fun `a connection with nothing to say for longer than an ordinary answer stays open`() {
+        follow()
+
+        Thread.sleep(16_000)
+
+        assertEquals(1, server.followers.size)
+        assertEquals(1, server.following)
+    }
+
+    private fun links(server: ServerAddress, lan: ServerAddress?) = LinkStore(TestStorage().open(), box).apply { link(server, lan) }
+
+    private fun LinkStore.link(server: ServerAddress, lan: ServerAddress?) =
+        create(generation, server, lan, "d1", "Couto", "tbd_app.${server.origin}") {}
+
+    @Test
+    fun `losing the local network is told before the public address answers`() {
+        FakeServer().use { lan ->
+            lan.isStreaming = true
+            server.isStreaming = false
+            server.answerEvents(Answer(503, """{"error":"stopping"}""", delayMillis = 2_000))
+            val told = CopyOnWriteArrayList<Boolean>()
+            scope.launch { EventStream(links(server.address, lan.address), DeviceApi { elapsed }, phone, { elapsed }, { 0.0 }).run(told::add) {} }
+            waitUntil { told == listOf(true) && lan.following == 1 }
+
+            lan.hangUp()
+
+            waitUntil { server.followers.size == 1 }
+            assertEquals(listOf(true, false), told)
+        }
+    }
+
+    @Test
+    fun `the wait asked by a server is not kept for another link`() {
+        FakeServer().use { other ->
+            other.isStreaming = true
+            server.answerEvents(Answer(429, """{"error":"rate_limited"}""", mapOf("Retry-After" to "3600")))
+            val links = links(server.address, null)
+            scope.launch { EventStream(links, DeviceApi { elapsed }, phone, { elapsed }, { 0.0 }).run({}) {} }
+            waitUntil { server.followers.size == 1 }
+            Thread.sleep(100)
+
+            links.link(other.address, null)
+
+            waitUntil { other.followers.size == 1 }
+        }
     }
 }

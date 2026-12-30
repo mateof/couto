@@ -68,7 +68,7 @@ Couto ya las acepta, pero la app de Trebello todavía no tiene botones para darl
 | Enviar el estado | Actualiza en Trebello la batería, los permisos y el uso |
 | Liberar | Lo mismo que «Liberar este móvil»: quita Couto como administrador y no se puede deshacer desde Trebello |
 
-Las dos primeras caducan a los 10 minutos y «Liberar» a las 24 horas. Cada orden se hace una sola vez. Si el móvil se apaga a mitad, no la repite.
+Las dos primeras caducan a los 10 minutos y «Liberar» a las 24 horas. Cada orden se hace una sola vez. Si el móvil se apaga a mitad, no la repite. Antes de liberarse, comprueba en Trebello que la orden sigue en pie.
 
 ## Desbloquear sin conexión
 
@@ -110,6 +110,8 @@ Con el móvil vinculado y un límite diario, quien lo usa puede tocar «Pedir m�
 | «La liberación se cortó» | Couto sigue activo. Vuelve a liberar el móvil |
 | «Couto no ha podido leer sus reglas» | Desbloquea con el PIN y vuelve a crear los límites y los horarios. Si está vinculado, se recuperan de Trebello al conectar |
 | El móvil sigue bloqueado después de desbloquearlo en Trebello | Un reloj muy atrasado en el equipo donde usas Trebello puede retrasar el desbloqueo. Corrige la hora y vuelve a intentarlo |
+| Las órdenes fallan siempre con el error `retrasada` | El equipo donde usas Trebello tiene el reloj más de 10 minutos atrasado. Corrige la hora y repite la orden |
+| «Hacer sonar» falla con el error `alarma_silenciada` | «No molestar» silencia las alarmas en ese móvil. Permítelas en sus ajustes o desactívalo |
 | «No se puede sincronizar» | Comprueba la conexión. Las últimas reglas siguen activas y Couto lo reintenta solo |
 | «Trebello ha desvinculado este móvil» | Las reglas y el bloqueo siguen. Vuelve a vincularlo con un código nuevo, desvincúlalo o libéralo |
 | «Trebello no ha aceptado … datos de este móvil» | Los límites siguen funcionando. Actualiza la app Couto de Trebello y la del móvil |

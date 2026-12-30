@@ -56,6 +56,7 @@ class DeviceApi(private val elapsedMillis: () -> Long) {
         call: EventCall,
         onHeard: () -> Unit,
         onEvent: (ServerEvent) -> Unit,
+        onClosed: () -> Unit,
     ): Reply = sendToFirst(servers, Request("GET", "events", token, readMillis = LONGEST_SILENCE_MILLIS)) { connection, _, patience ->
         val startedAt = elapsedMillis()
         call.opening(connection)
@@ -63,7 +64,11 @@ class DeviceApi(private val elapsedMillis: () -> Long) {
         connection.setRequestProperty("Accept-Encoding", "identity")
         val isStream = connection.responseCode == HttpURLConnection.HTTP_OK
         call.checkOpen()
-        if (isStream) listen(connection.inputStream.buffered(), onHeard, onEvent) else readReply(connection, startedAt, patience)
+        try {
+            if (isStream) listen(connection.inputStream.buffered(), onHeard, onEvent) else readReply(connection, startedAt, patience)
+        } finally {
+            onClosed()
+        }
     }
 
     fun unpair(servers: List<ServerAddress>, token: String): Reply = sendToFirst(servers, Request("DELETE", "me", token, JSONObject()))
