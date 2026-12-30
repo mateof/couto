@@ -18,6 +18,7 @@ import io.github.mateof.couto.ui.child.NotReadyScreen
 import io.github.mateof.couto.ui.child.RulesScreen
 import io.github.mateof.couto.ui.child.VisibilityScreen
 import io.github.mateof.couto.ui.child.VisibleData
+import io.github.mateof.couto.ui.link.LinkFlow
 import io.github.mateof.couto.ui.parent.ParentPanel
 import io.github.mateof.couto.ui.parent.ReleasedScreen
 import io.github.mateof.couto.ui.parent.ReleasingScreen
@@ -27,7 +28,7 @@ import io.github.mateof.couto.ui.setup.SetupFlow
 import io.github.mateof.couto.ui.theme.CoutoTheme
 
 class MainActivity : ProtectedActivity() {
-    private enum class Screen { HOME, RULES, VISIBILITY, PIN, PARENTS }
+    private enum class Screen { HOME, RULES, VISIBILITY, PIN, PARENTS, LINK }
 
     private var isDeviceOwner by mutableStateOf(false)
     private var hasUsageAccess by mutableStateOf(false)
@@ -53,7 +54,7 @@ class MainActivity : ProtectedActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (screen == Screen.PARENTS || screen == Screen.PIN) screen = Screen.HOME
+        if (screen in setOf(Screen.PARENTS, Screen.PIN, Screen.LINK)) screen = Screen.HOME
     }
 
     @Composable
@@ -61,10 +62,12 @@ class MainActivity : ProtectedActivity() {
         val state by couto.store.state.collectAsState()
         val snapshot by couto.monitor.snapshot.collectAsState()
         val notices by couto.notices.notices.collectAsState()
+        val link by couto.trebello.link.collectAsState()
         val visibleData = VisibleData(
             installedApps = installedApps,
             usedToday = snapshot?.takeIf { it.hasUsageAccess }?.usage?.total,
             notices = notices.size,
+            server = link?.server?.host,
         )
         val release by couto.releaseReport.status.collectAsState()
         val result = release
@@ -76,7 +79,8 @@ class MainActivity : ProtectedActivity() {
             result is ReleaseStatus.Done -> ReleasedScreen(result)
             result == ReleaseStatus.Running -> ReleasingScreen()
             !isDeviceOwner -> NotReadyScreen()
-            !state.isSetUp -> SetupFlow(hasUsageAccess, isBatteryUnrestricted, visibleData)
+            !state.isSetUp -> SetupFlow(hasUsageAccess, isBatteryUnrestricted, visibleData) { screen = Screen.LINK }
+            screen == Screen.LINK -> LinkFlow(goHome, goHome, isSkippable = true)
             screen == Screen.RULES -> RulesScreen(state.rules, goHome)
             screen == Screen.VISIBILITY -> VisibilityScreen(visibleData, goHome)
             screen == Screen.PIN -> PinGate(goHome) { screen = Screen.PARENTS }

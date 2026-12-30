@@ -1,0 +1,333 @@
+package io.github.mateof.couto.trebello
+
+import io.github.mateof.couto.data.LocalState
+import io.github.mateof.couto.data.PanelOrder
+import io.github.mateof.couto.data.RULES_LOST_LOCK_ID
+import io.github.mateof.couto.engine.AdminUnlock
+import io.github.mateof.couto.engine.AppAccess
+import io.github.mateof.couto.engine.DailyLimit
+import io.github.mateof.couto.engine.ExtraTime
+import io.github.mateof.couto.engine.LockOrder
+import io.github.mateof.couto.engine.NewApps
+import io.github.mateof.couto.engine.RuleSet
+import io.github.mateof.couto.engine.Schedule
+import io.github.mateof.couto.engine.ScheduleKind
+import java.time.DayOfWeek
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.random.Random
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ReceivedStateTest {
+    private val now = Instant.parse("2026-03-10T17:00:00Z")
+    private val zone = ZoneId.of("Europe/Madrid")
+    private val rules = RuleSet(apps = mapOf("game" to AppAccess.BLOCKED))
+    private val before = LocalState(isSetUp = true, rules = rules)
+
+    private fun record(id: String, data: String, updatedAt: Long = 1) =
+        """{"id":"$id","version":1,"updatedAt":$updatedAt,"data":$data}"""
+
+    private fun body(
+        rules: List<String> = emptyList(),
+        order: String? = null,
+        requests: List<String> = emptyList(),
+        truncated: String = "[]",
+    ): JSONObject {
+        val device = record("d1", if (order == null) "{}" else """{"nombre":"Phone","bloqueo":$order}""")
+        return JSONObject(
+            """{"serverTime":1,"truncated":$truncated,"collections":{"dispositivos":[$device],"zonas":[],"mensajes":[],"ordenes":[],
+            "reglas":[${rules.joinToString()}],"solicitudes":[${requests.joinToString()}]}}""",
+        )
+    }
+
+    private fun read(body: JSONObject) = checkNotNull(readState(body, "d1"))
+
+    private fun readRules(vararg rules: String) = checkNotNull(read(body(rules.toList())).rules)
+
+    private fun order(id: String, isActive: Boolean = true, until: Instant? = null, askedAt: Instant = now) =
+        """{"id":"$id","activo":$isActive,"hasta":${until?.toEpochMilli()},"pedidoEn":${askedAt.toEpochMilli()}}"""
+
+    private fun LocalState.after(order: String) = receiving(read(body(order = order)), now)
+
+    @Test
+    fun `every kind of rule of the contract is understood`() {
+        val received = read(
+            body(
+                listOf(
+                    record("r1", """{"tipo":"app","paquete":"chat","acceso":"siempre","activa":true}"""),
+                    record("r2", """{"tipo":"app","paquete":"game","acceso":"bloqueada"}"""),
+                    record("r3", """{"tipo":"app","paquete":"music","acceso":"permitida"}"""),
+                    record("r4", """{"tipo":"limite","paquete":"video","laborable":0,"finde":1440}"""),
+                    record("r5", """{"tipo":"total","laborable":60,"finde":null}"""),
+                    record("r6", """{"tipo":"horario","nombre":"Clase","clase":"escuela","dias":[1,7],"empieza":"08:30","termina":"14:00","permitidas":["chat"]}"""),
+                    record("r7", """{"tipo":"nuevas","nuevas":"permitir"}"""),
+                ),
+            ),
+        )
+
+        assertEquals(
+            RuleSet(
+                apps = mapOf("chat" to AppAccess.ALWAYS, "game" to AppAccess.BLOCKED, "music" to AppAccess.ALLOWED),
+                appLimits = mapOf("video" to DailyLimit(0, 1440)),
+                totalLimit = DailyLimit(60, null),
+                schedules = listOf(
+                    Schedule(
+                        "r6", "Clase", ScheduleKind.SCHOOL, setOf(DayOfWeek.MONDAY, DayOfWeek.SUNDAY),
+                        LocalTime.of(8, 30), LocalTime.of(14, 0), setOf("chat"),
+                    ),
+                ),
+                newApps = NewApps.ALLOW,
+            ),
+            received.rules,
+        )
+        assertEquals(emptyList<String>(), received.problems)
+    }
+
+    @Test
+    fun `a rule of the device wins over the one of the child although it is older`() {
+        val merged = readRules(
+            record("r1", """{"tipo":"limite","paquete":"video","laborable":30,"finde":30}""", updatedAt = 9),
+            record("r2", """{"tipo":"limite","paquete":"video","laborable":90,"finde":90,"dispositivo":"d1"}""", updatedAt = 1),
+            record("r3", """{"tipo":"total","laborable":60,"finde":60}"""),
+        )
+
+        assertEquals(mapOf("video" to DailyLimit(90, 90)), merged.appLimits)
+        assertEquals(DailyLimit(60, 60), merged.totalLimit)
+    }
+
+    @Test
+    fun `a rule of the device with both limits empty removes the inherited one`() {
+        val merged = readRules(
+            record("r1", """{"tipo":"limite","paquete":"video","laborable":30,"finde":30}"""),
+            record("r2", """{"tipo":"limite","paquete":"video","laborable":null,"finde":null,"dispositivo":"d1"}"""),
+            record("r3", """{"tipo":"total","laborable":60,"finde":60}"""),
+            record("r4", """{"tipo":"total","dispositivo":"d1"}"""),
+        )
+
+        assertEquals(RuleSet(), merged)
+    }
+
+    @Test
+    fun `among repeated rules the last changed wins and then the greatest id`() {
+        val access = { id: String, value: String, at: Long -> record(id, """{"tipo":"app","paquete":"game","acceso":"$value"}""", at) }
+
+        assertEquals(AppAccess.BLOCKED, readRules(access("a", "bloqueada", 5), access("b", "permitida", 4)).apps["game"])
+        assertEquals(AppAccess.ALLOWED, readRules(access("b", "permitida", 5), access("a", "bloqueada", 5)).apps["game"])
+    }
+
+    @Test
+    fun `schedules of the child and of the device are added`() {
+        val schedule = { id: String, more: String ->
+            record(id, """{"tipo":"horario","clase":"descanso","dias":[1],"empieza":"22:00","termina":"07:00"$more}""")
+        }
+
+        assertEquals(listOf("a", "b"), readRules(schedule("a", ""), schedule("b", ""","dispositivo":"d1"""")).schedules.map { it.id })
+    }
+
+    @Test
+    fun `a rule that is not understood is skipped and told and the others apply`() {
+        val wrong = mapOf(
+            "tipo" to """{"tipo":"futuro"}""",
+            "acceso" to """{"tipo":"app","paquete":"x","acceso":"quizas"}""",
+            "paquete" to """{"tipo":"app","acceso":"bloqueada"}""",
+            "laborable" to """{"tipo":"total","laborable":"60"}""",
+            "finde" to """{"tipo":"total","finde":1441}""",
+            "dias" to """{"tipo":"horario","clase":"descanso","dias":[8],"empieza":"22:00","termina":"07:00"}""",
+            "empieza" to """{"tipo":"horario","clase":"descanso","dias":[1],"empieza":"25:00","termina":"07:00"}""",
+            "permitidas" to """{"tipo":"horario","clase":"descanso","dias":[1],"empieza":"22:00","termina":"07:00","permitidas":[1]}""",
+            "nuevas" to """{"tipo":"nuevas","nuevas":3}""",
+        )
+        val good = record("ok", """{"tipo":"app","paquete":"game","acceso":"bloqueada"}""")
+
+        val received = read(body(wrong.map { (field, data) -> record(field, data) } + good))
+
+        assertEquals(rules, received.rules)
+        assertEquals(wrong.keys.map { "reglas/$it: $it" }, received.problems)
+    }
+
+    @Test
+    fun `web rules wait for another version without being an error`() {
+        val received = read(body(listOf(record("r1", """{"tipo":"web","web":{"modo":"lista"}}"""))))
+
+        assertEquals(RuleSet(), received.rules)
+        assertEquals(emptyList<String>(), received.problems)
+    }
+
+    @Test
+    fun `an incomplete answer never empties the rules`() {
+        val incomplete = listOf(
+            body(truncated = """["reglas"]"""),
+            body().apply { getJSONObject("collections").remove("reglas") },
+            body().apply { getJSONObject("collections").put("reglas", "none") },
+            body().apply { getJSONObject("collections").put("reglas", JSONObject.NULL) },
+        )
+
+        incomplete.forEach {
+            val received = read(it)
+            assertEquals(rules, before.receiving(received, now).rules)
+            assertEquals(listOf("reglas"), received.problems)
+        }
+        assertEquals(RuleSet(), before.receiving(read(body()), now).rules)
+    }
+
+    @Test
+    fun `without collections there is no state`() {
+        assertNull(readState(JSONObject("{}"), "d1"))
+        assertNull(readState(JSONObject("""{"collections":[]}"""), "d1"))
+    }
+
+    @Test
+    fun `a lock from the panel applies ends the pauses and is not repeated once opened with the PIN`() {
+        val until = now.plusSeconds(3_600)
+        val paused = before.copy(unlock = AdminUnlock(areRulesPaused = true))
+
+        val locked = paused.after(order("one", until = until))
+        assertEquals(LockOrder("one", until), locked.lock)
+        assertEquals(AdminUnlock(), locked.unlock)
+
+        val opened = locked.copy(unlock = AdminUnlock(pausedUntil = until, liftedLocks = setOf("one")))
+        assertEquals(opened, opened.after(order("one", until = until)))
+        assertEquals(LockOrder("two"), opened.after(order("two")).lock)
+    }
+
+    @Test
+    fun `unlocking from the panel only removes the lock`() {
+        val locked = before.after(order("one"))
+
+        val opened = locked.after(order("two", isActive = false))
+
+        assertNull(opened.lock)
+        assertEquals(rules, before.receiving(read(body(rules = listOf(record("r", """{"tipo":"app","paquete":"game","acceso":"bloqueada"}""")), order = order("two", isActive = false))), now).rules)
+    }
+
+    @Test
+    fun `an old unlock found when linking does not open a lock made on the phone`() {
+        val locked = before.copy(lock = LockOrder("local"))
+
+        assertEquals(LockOrder("local"), locked.after(order("old", isActive = false)).lock)
+    }
+
+    @Test
+    fun `an order asked before the lock made on the phone does not weaken it and a later one does`() {
+        val locked = before.copy(lock = LockOrder("local"), lockedHereAt = now, panelOrder = PanelOrder("zero", true, null, null))
+
+        listOf(true, false).forEach {
+            assertEquals(LockOrder("local"), locked.after(order("one", it, until = now.plusSeconds(60), askedAt = now.minusSeconds(60))).lock)
+        }
+        assertNull(locked.after(order("two", isActive = false, askedAt = now.plusSeconds(60))).lock)
+    }
+
+    @Test
+    fun `an order that already ended does not replace the lock of the phone`() {
+        val locked = before.copy(lock = LockOrder("local"))
+
+        assertEquals(LockOrder("local"), locked.after(order("one", until = now)).lock)
+    }
+
+    @Test
+    fun `an order that is not understood or missing keeps the lock`() {
+        val locked = before.after(order("one"))
+
+        listOf("null", "3", "{}", """{"id":"two"}""", """{"id":"two","activo":"no"}""", """{"id":"two","activo":false,"hasta":"x"}""")
+            .forEach { assertEquals(it, LockOrder("one"), locked.after(it).lock) }
+    }
+
+    @Test
+    fun `the rules of the panel end the lock of the lost rules`() {
+        val lost = LocalState(isSetUp = true, lock = LockOrder(RULES_LOST_LOCK_ID), areRulesLost = true)
+
+        assertEquals(LocalState(isSetUp = true), lost.receiving(read(body()), now))
+        assertEquals(LockOrder(RULES_LOST_LOCK_ID), lost.receiving(read(body(truncated = """["reglas"]""")), now).lock)
+    }
+
+    private fun request(id: String, minutes: Int?, answeredAt: Instant, status: String = "aprobada", app: String? = null) = record(
+        id,
+        JSONObject().put("estado", status).put("concedidos", minutes).put("contestadaEn", answeredAt.toEpochMilli()).put("concedidoPaquete", app).toString(),
+    )
+
+    private fun LocalState.extraAfter(vararg requests: String, truncated: String = "[]") =
+        receiving(read(body(requests = requests.toList(), truncated = truncated)), now)
+
+    @Test
+    fun `the extra time is what was approved today plus what was given with the PIN`() {
+        val today = now.atZone(zone)
+        val given = before.copy(extra = ExtraTime(today.toLocalDate(), total = Duration.ofMinutes(15)))
+
+        val state = given.extraAfter(
+            request("s1", 30, now),
+            request("s2", 10, now, app = "video"),
+            request("s3", 60, now, status = "rechazada"),
+            request("s4", 60, now, status = "pendiente"),
+            request("s5", 60, Instant.parse("2026-03-09T22:59:00Z")),
+            request("s6", 5, Instant.parse("2026-03-09T23:01:00Z")),
+        )
+
+        assertEquals(
+            ExtraTime(today.toLocalDate(), Duration.ofMinutes(50), mapOf("video" to Duration.ofMinutes(10))),
+            state.extraOn(today),
+        )
+        assertEquals(state, state.receiving(read(body(requests = listOf(request("s1", 30, now), request("s2", 10, now, app = "video"), request("s5", 60, Instant.parse("2026-03-09T22:59:00Z")), request("s6", 5, Instant.parse("2026-03-09T23:01:00Z"))))), now).copy(rules = state.rules))
+    }
+
+    @Test
+    fun `when only the last requests arrive the others keep their time`() {
+        val state = before.extraAfter(request("s1", 30, now), request("s2", 10, now))
+
+        assertEquals(listOf("s1"), state.extraAfter(request("s2", 10, now, status = "rechazada"), truncated = """["solicitudes"]""").grants.map { it.requestId })
+        assertEquals(emptyList<String>(), state.extraAfter().grants.map { it.requestId })
+    }
+
+    @Test
+    fun `an approved request without its minutes is told and gives nothing`() {
+        val received = read(body(requests = listOf(request("s1", null, now))))
+
+        assertEquals(listOf("solicitudes/s1: concedidos"), received.problems)
+        assertEquals(emptyList<Any>(), received.requests?.grants)
+    }
+
+    @Test
+    fun `no strange value in any place breaks the reading`() {
+        val good = body(
+            rules = listOf(
+                record("r1", """{"tipo":"app","paquete":"game","acceso":"bloqueada","activa":true,"dispositivo":"d1"}"""),
+                record("r2", """{"tipo":"horario","nombre":"N","clase":"escuela","dias":[1],"empieza":"08:30","termina":"14:00","permitidas":["chat"]}"""),
+                record("r3", """{"tipo":"limite","paquete":"video","laborable":1,"finde":2}"""),
+            ),
+            order = order("one", until = now),
+            requests = listOf(request("s1", 30, now, app = "video")),
+        ).toString()
+        val strange = listOf(JSONObject.NULL, true, -1, Long.MAX_VALUE, 1.5, "", "x", JSONArray(), JSONObject(), JSONArray("[null,1,{}]"))
+
+        pathsOf(JSONObject(good)).forEach { path ->
+            strange.forEach { value ->
+                val changed = JSONObject(good).also { it.replace(path, value) }
+                readState(changed, "d1")?.let { before.receiving(it, now) }
+            }
+        }
+        assertNotNull(readState(JSONObject(good), "d1"))
+        repeat(2_000) { seed ->
+            val random = Random(seed)
+            val cut = good.toCharArray().also { text -> repeat(3) { text[random.nextInt(text.size)] = "{}[]\",:019ax".random(random) } }
+            val json = runCatching { JSONObject(String(cut)) }.getOrNull()
+            json?.let { readState(it, "d1") }?.let { before.receiving(it, now) }
+        }
+    }
+
+    private fun pathsOf(value: Any?): List<List<Any>> = when (value) {
+        is JSONObject -> value.keys().asSequence().toList().flatMap { key -> listOf(listOf(key)) + pathsOf(value.get(key)).map { listOf<Any>(key) + it } }
+        is JSONArray -> List(value.length()) { it }.flatMap { index -> listOf(listOf(index)) + pathsOf(value.get(index)).map { listOf<Any>(index) + it } }
+        else -> emptyList()
+    }
+
+    private fun JSONObject.replace(path: List<Any>, value: Any) {
+        val parent = path.dropLast(1).fold(this as Any) { node, step -> if (node is JSONObject) node.get(step as String) else (node as JSONArray).get(step as Int) }
+        if (parent is JSONObject) parent.put(path.last() as String, value) else (parent as JSONArray).put(path.last() as Int, value)
+    }
+}

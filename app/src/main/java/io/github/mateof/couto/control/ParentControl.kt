@@ -47,6 +47,7 @@ class ParentControl(private val context: Context) {
     }
 
     fun changeRules(change: (RuleSet) -> RuleSet) {
+        check(app.trebello.link.value == null) { "The rules are changed in Trebello" }
         app.store.update { it.copy(rules = change(it.rules), areRulesLost = false) }
         app.monitor.evaluateSoon()
     }
@@ -57,7 +58,11 @@ class ParentControl(private val context: Context) {
 
     fun lock(until: Instant?) {
         app.store.update {
-            it.copy(lock = LockOrder(UUID.randomUUID().toString(), until), unlock = it.unlock.endedByAdmin())
+            it.copy(
+                lock = LockOrder(UUID.randomUUID().toString(), until),
+                lockedHereAt = app.time.instant(),
+                unlock = it.unlock.endedByAdmin(),
+            )
         }
         app.monitor.evaluateSoon()
     }

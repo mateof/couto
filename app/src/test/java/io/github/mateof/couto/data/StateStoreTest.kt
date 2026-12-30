@@ -12,6 +12,7 @@ import io.github.mateof.couto.engine.NewApps
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.Schedule
 import io.github.mateof.couto.engine.ScheduleKind
+import io.github.mateof.couto.engine.TimeGrant
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -42,6 +43,8 @@ class StateStoreTest {
             newApps = NewApps.ALLOW,
         ),
         lock = LockOrder("one", moment),
+        lockedHereAt = moment,
+        panelOrder = PanelOrder("one", isActive = true, until = moment, askedAt = moment),
         unlock = AdminUnlock(
             pausedUntil = moment,
             pausedLockId = "one",
@@ -51,6 +54,10 @@ class StateStoreTest {
             liftedLimits = LiftedLimits(day, Duration.ofMinutes(60), mapOf("video" to Duration.ofMinutes(30))),
         ),
         extra = ExtraTime(day, Duration.ofMinutes(15), mapOf("video" to Duration.ofMinutes(5))),
+        grants = listOf(
+            TimeGrant("s1", moment, null, Duration.ofMinutes(15)),
+            TimeGrant("s2", moment, "video", Duration.ofMinutes(5)),
+        ),
         inventory = AppInventory(setOf("chat", "game"), setOf("video")),
         areRulesLost = true,
     )

@@ -12,7 +12,7 @@ import io.github.mateof.couto.ui.SupportText
 import io.github.mateof.couto.ui.durationText
 import java.time.Duration
 
-data class VisibleData(val installedApps: Int, val usedToday: Duration?, val notices: Int)
+data class VisibleData(val installedApps: Int, val usedToday: Duration?, val notices: Int, val server: String?)
 
 @Composable
 fun VisibilityScreen(data: VisibleData, onBack: () -> Unit) {
@@ -21,7 +21,7 @@ fun VisibilityScreen(data: VisibleData, onBack: () -> Unit) {
 
 @Composable
 fun ColumnScope.VisibilityContent(data: VisibleData) {
-    SupportText(stringResource(R.string.visibility_text))
+    SupportText(data.server?.let { stringResource(R.string.visibility_linked, it) } ?: stringResource(R.string.visibility_text))
     SectionTitle(stringResource(R.string.visibility_yes))
     InfoCard {
         SupportText(pluralStringResource(R.plurals.visible_apps, data.installedApps, data.installedApps))

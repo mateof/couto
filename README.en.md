@@ -4,7 +4,7 @@
 
 Parental controls for Android that the family manages from [Trebello](docs/PRIVACY.md#trebello). In Galician, "poñer couto" means setting limits.
 
-> **Status: in development.** Couto already enforces limits on the phone itself, offline. It cannot be managed from Trebello yet and has only been tested on an Android 16 emulator.
+> **Status: in development.** Couto already enforces limits on the phone itself, offline. It receives limits and locks from Trebello, but does not send data to it yet. It has only been tested on an Android 16 emulator.
 
 ## What it does today
 
@@ -15,14 +15,15 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - Extra time for today, for everything or for a single app.
 - New apps stay blocked until you review them.
 - A parent panel on the phone, with a 6 to 12 digit PIN and a recovery code. Five failed attempts leave an alert and force a wait of 1 hour at most.
+- Links to Trebello with a QR or a code. It receives limits, schedules, locks and approved extra time from there, and keeps the last ones offline.
 - "Unlock as administrator" on every lock screen. It works offline.
 - A "What my parents see" screen for the person using the phone.
 - Works offline and after a restart, in Spanish, Galician and English.
 
 ## Planned
 
-- Managing several devices from a Trebello app.
-- Remote lock, requests for more time, location and messages.
+- Sending status, usage and alerts to Trebello, and asking for more time from the phone.
+- Location and messages.
 - Automatic updates from the published releases.
 
 ## Known limits
@@ -32,6 +33,7 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - Browsers built into Settings or into the Wi-Fi sign-in page are neither counted nor blocked.
 - Time only counts while the app is on screen. Background audio and widgets do not add up.
 - Couto prevents changing the time in Settings, but it trusts the time received from the network. A network that forges it can bring limits forward or delay them.
+- With the screen off, a lock from Trebello can take up to 9 minutes, or until the screen is turned on.
 - No app can draw floating windows over the others. Normal notifications and toasts work.
 - During a lock, an allowed app cannot open others that are not allowed, including Settings. To pick files, allow the Files app too.
 - With several launchers installed, Android may ask which one to use after a lock.

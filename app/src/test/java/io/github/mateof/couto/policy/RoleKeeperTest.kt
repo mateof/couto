@@ -107,6 +107,20 @@ class RoleKeeperTest {
     }
 
     @Test
+    fun `a blocked keyboard chosen again before the next check is changed again`() {
+        keeper.moveAwayFrom(all, isScreenLocked = false)
+        assertEquals("system keyboard", keyboard.active)
+
+        keyboard.active = "other keyboard"
+        elapsed += 5_000
+
+        assertEquals(emptySet<String>(), keeper.moveAwayFrom(all, isScreenLocked = false))
+        assertEquals("system keyboard", keyboard.active)
+        assertEquals(2, keyboard.requests)
+        assertEquals(emptyList<Throwable>(), failures)
+    }
+
+    @Test
     fun `with the screen locked the launcher is not forced`() {
         keeper.moveAwayFrom(all, isScreenLocked = true)
 

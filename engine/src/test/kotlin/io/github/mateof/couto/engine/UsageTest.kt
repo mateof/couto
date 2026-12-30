@@ -55,6 +55,20 @@ class UsageTest {
     }
 
     @Test
+    fun `only what was granted today is added to the extra time of today`() {
+        val given = ExtraTime(today, total = minutes(15))
+        val grants = listOf(
+            TimeGrant("a", tuesday.toInstant(), null, minutes(10)),
+            TimeGrant("b", tuesday.toInstant(), "video", minutes(5)),
+            TimeGrant("c", tuesday.minusDays(1).toInstant(), null, minutes(60)),
+        )
+
+        assertEquals(ExtraTime(today, minutes(25), mapOf("video" to minutes(5))), given.with(grants, tuesday))
+        assertEquals(given, given.with(grants, tuesday.plusDays(1)))
+        assertEquals(null, null.with(emptyList(), tuesday))
+    }
+
+    @Test
     fun `extra time is spent only after the ordinary time runs out`() {
         val rules = RuleSet(appLimits = mapOf("video" to everyDay(10)))
         val extra = ExtraTime(today, apps = mapOf("video" to minutes(15)))

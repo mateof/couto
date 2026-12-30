@@ -1,7 +1,9 @@
 package io.github.mateof.couto.engine
 
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZonedDateTime
 
 data class DailyUsage(
     val day: LocalDate,
@@ -23,6 +25,14 @@ fun grantExtra(current: ExtraTime?, day: LocalDate, app: String?, amount: Durati
         null -> today.copy(total = today.total + amount)
         else -> today.copy(apps = today.apps + (app to (today.apps[app] ?: Duration.ZERO) + amount))
     }
+}
+
+data class TimeGrant(val requestId: String, val at: Instant, val app: String?, val amount: Duration)
+
+fun ExtraTime?.with(grants: List<TimeGrant>, now: ZonedDateTime): ExtraTime? {
+    val today = now.toLocalDate()
+    return grants.filter { it.at.atZone(now.zone).toLocalDate() == today }
+        .fold(this) { extra, grant -> grantExtra(extra, today, grant.app, grant.amount) }
 }
 
 class Budget(

@@ -13,6 +13,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -26,9 +29,32 @@ import io.github.mateof.couto.lock.ScreenLock
 import io.github.mateof.couto.policy.BaseRestrictions
 
 class MonitorService : Service() {
-    private val screenReceiver = receiver { couto.monitor.evaluateSoon() }
-    private val screenOffReceiver = receiver { couto.monitor.save() }
+    private val screenReceiver = receiver {
+        couto.monitor.evaluateSoon()
+        couto.trebello.syncSoon()
+    }
+    private val screenOffReceiver = receiver {
+        couto.monitor.save()
+        couto.trebello.screenTurnedOff()
+    }
     private val packageReceiver = receiver { couto.monitor.appsChanged() }
+
+    private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        private var usable: Network? = null
+
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (network == usable || !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+            usable = network
+            couto.trebello.syncSoon()
+        }
+
+        override fun onAvailable(network: Network) = couto.trebello.syncSoon()
+
+        override fun onLost(network: Network) {
+            usable = null
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -36,6 +62,7 @@ class MonitorService : Service() {
         super.onCreate()
         grantOwnPermissions()
         registerReceivers()
+        connectivity.registerDefaultNetworkCallback(networkCallback)
         if (couto.store.state.value.isSetUp && couto.releaseReport.canManage(DeviceOwner(this).isActive)) BaseRestrictions(this).apply()
         WatchdogJob.schedule(this)
         val screenLock = ScreenLock(this)
@@ -44,6 +71,7 @@ class MonitorService : Service() {
 
     override fun onDestroy() {
         listOf(screenReceiver, screenOffReceiver, packageReceiver).forEach(::unregisterReceiver)
+        connectivity.unregisterNetworkCallback(networkCallback)
         super.onDestroy()
     }
 

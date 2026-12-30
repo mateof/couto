@@ -29,7 +29,7 @@ private enum class SetupStep { WELCOME, USAGE_ACCESS, BATTERY, PIN, VISIBILITY }
 private data class Secrets(val pin: String, val recoveryCode: String)
 
 @Composable
-fun SetupFlow(hasUsageAccess: Boolean, isBatteryUnrestricted: Boolean, data: VisibleData) {
+fun SetupFlow(hasUsageAccess: Boolean, isBatteryUnrestricted: Boolean, data: VisibleData, onFinish: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(SetupStep.WELCOME) }
@@ -63,6 +63,7 @@ fun SetupFlow(hasUsageAccess: Boolean, isBatteryUnrestricted: Boolean, data: Vis
             }
             PrimaryButton(stringResource(R.string.finish), enabled = !isFinishing) {
                 isFinishing = true
+                onFinish()
                 secrets?.let {
                     scope.launch {
                         hasFailedToSave = !ParentControl(context).completeSetup(it.pin, it.recoveryCode)

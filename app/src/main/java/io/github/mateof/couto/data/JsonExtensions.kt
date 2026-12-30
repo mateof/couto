@@ -1,6 +1,7 @@
 package io.github.mateof.couto.data
 
 import java.time.Duration
+import java.time.Instant
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,6 +22,8 @@ fun <T : Any> JSONObject.map(key: String, read: JSONObject.(String) -> T): Map<S
     }.orEmpty()
 
 fun JSONObject.duration(key: String): Duration = Duration.ofMillis(getLong(key))
+
+fun JSONObject.instant(key: String): Instant = Instant.ofEpochMilli(getLong(key))
 
 fun Collection<String>.toJsonStrings() = JSONArray(this)
 

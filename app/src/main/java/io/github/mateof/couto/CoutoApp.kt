@@ -29,13 +29,21 @@ import io.github.mateof.couto.policy.PackageSuspender
 import io.github.mateof.couto.policy.RoleFallback
 import io.github.mateof.couto.policy.RoleKeeper
 import io.github.mateof.couto.security.BootTime
+import io.github.mateof.couto.security.KeystoreBox
 import io.github.mateof.couto.security.PinVault
+import io.github.mateof.couto.trebello.AndroidPhone
+import io.github.mateof.couto.trebello.DeviceApi
+import io.github.mateof.couto.trebello.LinkStore
+import io.github.mateof.couto.trebello.SyncPlan
+import io.github.mateof.couto.trebello.Trebello
 import java.time.Duration
 import java.time.Instant
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.launch
 
 open class CoutoApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -61,6 +69,16 @@ open class CoutoApp : Application() {
     val pinVault by lazy { PinVault(storage, ::bootTime) { notices.add(NoticeType.PIN_FAILURES) } }
     val monitor by lazy { DeviceMonitor(this, crashGuard) }
 
+    val trebello by lazy {
+        Trebello(
+            links = LinkStore(storage, KeystoreBox { Log.e("CoutoTrebello", "The Keystore failed", it) }),
+            store = store,
+            api = DeviceApi(SystemClock::elapsedRealtime),
+            plan = SyncPlan(SystemClock::elapsedRealtime, Random::nextDouble),
+            phone = AndroidPhone(this),
+        )
+    }
+
     private val crashGuard by lazy {
         CrashGuard(
             storage = storage,
@@ -74,9 +92,11 @@ open class CoutoApp : Application() {
         super.onCreate()
         crashGuard.install()
         if (releaseReport.wasInterrupted) recoverInterruptedRelease()
+        scope.launch { trebello.run() }
     }
 
     fun forgetEverything() {
+        trebello.forget()
         monitor.forget()
         crashGuard.forget()
         notices.clear()

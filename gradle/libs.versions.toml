@@ -4,6 +4,8 @@ kotlin = "2.1.0"
 compose-bom = "2024.12.01"
 core-ktx = "1.15.0"
 activity-compose = "1.9.3"
+camera = "1.4.1"
+zxing = "3.5.3"
 junit = "4.13.2"
 json = "20260814"
 
@@ -15,6 +17,11 @@ compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = 
 compose-ui = { group = "androidx.compose.ui", name = "ui" }
 compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
 compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+
+camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camera" }
+camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camera" }
+
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 json = { group = "org.json", name = "json", version.ref = "json" }

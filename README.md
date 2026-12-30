@@ -4,7 +4,7 @@
 
 Control parental para Android que la familia gestiona desde [Trebello](docs/PRIVACY.md#trebello). «Poñer couto» es poner límites en gallego.
 
-> **Estado: en desarrollo.** Couto ya aplica límites en el propio móvil, sin conexión. Todavía no se gestiona desde Trebello y solo se ha probado en un emulador con Android 16.
+> **Estado: en desarrollo.** Couto ya aplica límites en el propio móvil, sin conexión. Recibe los límites y el bloqueo desde Trebello, pero todavía no le envía datos. Solo se ha probado en un emulador con Android 16.
 
 ## Qué hace hoy
 
@@ -15,14 +15,15 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Tiempo extra para hoy, para todo o para una sola aplicación.
 - Las aplicaciones nuevas quedan bloqueadas hasta que las revises.
 - Panel para padres en el propio móvil, con PIN de 6 a 12 cifras y código de recuperación. Cinco intentos fallidos dejan un aviso y obligan a esperar, como mucho 1 hora.
+- Se vincula con Trebello con un QR o un código. Recibe de allí los límites, los horarios, el bloqueo y el tiempo extra aprobado, y conserva los últimos sin conexión.
 - «Desbloquear como administrador» en todas las pantallas de bloqueo. Funciona sin conexión.
 - Pantalla «Qué ven mis padres» para quien usa el móvil.
 - Funciona sin conexión y después de reiniciar, en castellano, gallego e inglés.
 
 ## Previsto
 
-- Gestión de varios dispositivos desde una app de Trebello.
-- Bloqueo remoto, petición de más tiempo, ubicación y mensajes.
+- Enviar a Trebello el estado, el uso y los avisos, y pedir más tiempo desde el móvil.
+- Ubicación y mensajes.
 - Actualización automática desde las versiones publicadas.
 
 ## Límites conocidos
@@ -32,6 +33,7 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Los navegadores incluidos en los Ajustes o en la pantalla de acceso a una red wifi no cuentan ni se bloquean.
 - El tiempo solo cuenta con la aplicación en pantalla. El audio en segundo plano y los widgets no suman.
 - Couto impide cambiar la hora en los Ajustes, pero confía en la hora que recibe de la red. Una red que la falsifique puede adelantar o retrasar los límites.
+- Con la pantalla apagada, un bloqueo desde Trebello puede tardar hasta 9 minutos, o hasta que se encienda la pantalla.
 - Ninguna aplicación puede dibujar ventanas flotantes sobre las demás. Los avisos y los mensajes emergentes normales funcionan.
 - Durante un bloqueo, una aplicación permitida no puede abrir otras que no lo estén, tampoco los Ajustes. Para elegir ficheros, permite también la aplicación Archivos.
 - Si hay varios lanzadores instalados, Android puede preguntar cuál usar después de un bloqueo.

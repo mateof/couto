@@ -30,8 +30,22 @@
    Debe responder `Success: Device owner set to package io.github.mateof.couto/.admin.AdminReceiver`.
 
 6. Abre Couto y completa el asistente: permite el acceso al uso en los Ajustes, permite que funcione sin límite de batería, crea un PIN de 6 a 12 cifras y apunta el código de recuperación. Las restricciones se activan al terminar. La versión publicada también desactiva entonces la depuración USB.
-7. Añade las cuentas que necesites.
-8. En «Para padres», elige los límites, los horarios y las aplicaciones.
+7. Vincúlalo con Trebello o toca «Ahora no». Puedes hacerlo más tarde.
+8. Añade las cuentas que necesites.
+9. Elige los límites, los horarios y las aplicaciones: en Trebello si está vinculado, o en «Para padres» si no.
+
+## Vincular con Trebello
+
+1. En la app Couto de Trebello, añade el dispositivo y pide un código. Caduca a los 10 minutos y sirve una vez.
+2. En el móvil, abre «Para padres», «Conexión con Trebello» y «Vincular».
+3. Escanea el QR, o escribe la dirección (`trebello.example.com`) y el código. Da igual usar minúsculas, espacios o guion.
+4. Comprueba la dirección y confirma. **Las reglas del móvil se sustituyen por las de Trebello.**
+
+La dirección debe ser https. También vale http con una dirección IP de tu red local, pero la conexión no va cifrada y solo funciona en esa red.
+
+Desde ese momento los límites, los horarios y las aplicaciones se cambian en Trebello. Bloquear, desbloquear y dar tiempo con el PIN siguen funcionando en el móvil, también sin conexión.
+
+«Desvincular», en la misma pantalla, conserva las reglas y el bloqueo que haya y permite volver a cambiarlos en el móvil. Si no hay conexión, desvincúlalo también en Trebello.
 
 ## Desbloquear sin conexión
 
@@ -57,7 +71,10 @@ Si has olvidado el PIN, toca «He olvidado el PIN» y usa el código de recupera
 | «No queda espacio» | Libera espacio. Las reglas siguen aplicándose, pero los últimos cambios de reglas se pierden si el móvil se reinicia antes. El tiempo de uso, los avisos y los intentos de PIN sí se guardan |
 | «Los datos son de una versión más nueva de Couto» | Instala la última versión. Hasta entonces, los cambios se pierden al reiniciar |
 | «La liberación se cortó» | Couto sigue activo. Vuelve a liberar el móvil |
-| «Couto no ha podido leer sus reglas» | Desbloquea con el PIN y vuelve a crear los límites y los horarios |
+| «Couto no ha podido leer sus reglas» | Desbloquea con el PIN y vuelve a crear los límites y los horarios. Si está vinculado, se recuperan de Trebello al conectar |
+| «No se puede sincronizar» | Comprueba la conexión. Las últimas reglas siguen activas y Couto lo reintenta solo |
+| «Trebello ha desvinculado este móvil» | Las reglas y el bloqueo siguen. Vuelve a vincularlo con un código nuevo, desvincúlalo o libéralo |
+| «Se ha perdido la clave de acceso a Trebello» | Las reglas siguen. Vuelve a vincularlo con un código nuevo |
 | «No se puede leer el PIN» | Usa el código de recuperación. Si tampoco se puede leer, restablece el móvil desde el menú de recuperación |
 
 ## Quitar Couto

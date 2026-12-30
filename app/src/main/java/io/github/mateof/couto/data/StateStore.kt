@@ -4,12 +4,17 @@ import io.github.mateof.couto.engine.LockOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
 import org.json.JSONObject
 
 const val RULES_LOST_LOCK_ID = "rules-lost"
 
 class StateStore(storage: Storage, private val wasSetUp: () -> Boolean) {
-    private val file = storage.file("state.json", Format(LocalState::toJson, JSONObject::toLocalState), hasBackup = true)
+    private val file = storage.file(
+        name = "state.json",
+        format = Format(LocalState::toJson, JSONObject::toLocalState, migrations = listOf(::withoutPanel)),
+        hasBackup = true,
+    )
     private val current = MutableStateFlow(load())
 
     val state: StateFlow<LocalState> = current.asStateFlow()
@@ -36,3 +41,5 @@ class StateStore(storage: Storage, private val wasSetUp: () -> Boolean) {
         return LocalState(isSetUp = true, lock = LockOrder(RULES_LOST_LOCK_ID), areRulesLost = true).also(file::save)
     }
 }
+
+private fun withoutPanel(state: JSONObject): JSONObject = state.put("grants", JSONArray())

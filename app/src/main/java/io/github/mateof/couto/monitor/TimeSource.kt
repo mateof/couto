@@ -12,7 +12,13 @@ import java.time.ZonedDateTime
 
 class TimeSource {
     @Volatile
-    private var anchor: ClockAnchor? = null
+    private var networkAnchor: ClockAnchor? = null
+
+    @Volatile
+    private var serverAnchor: ClockAnchor? = null
+
+    private val anchor: ClockAnchor?
+        get() = networkAnchor ?: serverAnchor
 
     val isSuspicious: Boolean
         get() = isClockSuspicious(anchor, System.currentTimeMillis(), SystemClock.elapsedRealtime())
@@ -26,11 +32,15 @@ class TimeSource {
 
     fun refresh() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        anchor = try {
+        networkAnchor = try {
             ClockAnchor(SystemClock.currentNetworkTimeClock().millis(), SystemClock.elapsedRealtime())
         } catch (_: DateTimeException) {
-            anchor
+            networkAnchor
         }
+    }
+
+    fun learn(anchor: ClockAnchor) {
+        serverAnchor = anchor
     }
 
     private fun millis() = trustedMillis(anchor, System.currentTimeMillis(), SystemClock.elapsedRealtime())

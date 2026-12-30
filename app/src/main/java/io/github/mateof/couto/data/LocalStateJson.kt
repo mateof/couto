@@ -12,9 +12,9 @@ import io.github.mateof.couto.engine.NewApps
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.Schedule
 import io.github.mateof.couto.engine.ScheduleKind
+import io.github.mateof.couto.engine.TimeGrant
 import java.time.DayOfWeek
 import java.time.Duration
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import org.json.JSONArray
@@ -24,8 +24,11 @@ fun LocalState.toJson() = JSONObject()
     .put("isSetUp", isSetUp)
     .put("rules", rules.toJson())
     .put("lock", lock?.toJson())
+    .put("lockedHereAt", lockedHereAt?.toEpochMilli())
+    .put("panelOrder", panelOrder?.toJson())
     .put("unlock", unlock.toJson())
     .put("extra", extra?.toJson())
+    .put("grants", JSONArray(grants.map { it.toJson() }))
     .put("knownApps", inventory.known.toJsonStrings())
     .put("unreviewedApps", inventory.unreviewed.toJsonStrings())
     .put("areRulesLost", areRulesLost)
@@ -34,8 +37,11 @@ fun JSONObject.toLocalState() = LocalState(
     isSetUp = getBoolean("isSetUp"),
     rules = getJSONObject("rules").toRuleSet(),
     lock = getOrNull("lock", JSONObject::getJSONObject)?.toLockOrder(),
+    lockedHereAt = getOrNull("lockedHereAt", JSONObject::instant),
+    panelOrder = getOrNull("panelOrder", JSONObject::getJSONObject)?.toPanelOrder(),
     unlock = getOrNull("unlock", JSONObject::getJSONObject)?.toAdminUnlock() ?: AdminUnlock(),
     extra = getOrNull("extra", JSONObject::getJSONObject)?.toExtraTime(),
+    grants = objects("grants").map { it.toTimeGrant() },
     inventory = AppInventory(strings("knownApps"), strings("unreviewedApps")),
     areRulesLost = getOr("areRulesLost", false, JSONObject::getBoolean),
 )
@@ -84,7 +90,20 @@ private fun JSONObject.toSchedule() = Schedule(
 private fun LockOrder.toJson() = JSONObject().put("id", id).put("until", until?.toEpochMilli())
 
 private fun JSONObject.toLockOrder() =
-    LockOrder(getString("id"), getOrNull("until", JSONObject::getLong)?.let(Instant::ofEpochMilli))
+    LockOrder(getString("id"), getOrNull("until", JSONObject::instant))
+
+private fun PanelOrder.toJson() = JSONObject()
+    .put("id", id)
+    .put("isActive", isActive)
+    .put("until", until?.toEpochMilli())
+    .put("askedAt", askedAt?.toEpochMilli())
+
+private fun JSONObject.toPanelOrder() = PanelOrder(
+    id = getString("id"),
+    isActive = getBoolean("isActive"),
+    until = getOrNull("until", JSONObject::instant),
+    askedAt = getOrNull("askedAt", JSONObject::instant),
+)
 
 private fun AdminUnlock.toJson() = JSONObject()
     .put("pausedUntil", pausedUntil?.toEpochMilli())
@@ -95,7 +114,7 @@ private fun AdminUnlock.toJson() = JSONObject()
     .put("liftedLimits", liftedLimits?.toJson())
 
 private fun JSONObject.toAdminUnlock() = AdminUnlock(
-    pausedUntil = getOrNull("pausedUntil", JSONObject::getLong)?.let(Instant::ofEpochMilli),
+    pausedUntil = getOrNull("pausedUntil", JSONObject::instant),
     pausedLockId = getOrNull("pausedLockId", JSONObject::getString),
     areRulesPaused = getOr("areRulesPaused", false, JSONObject::getBoolean),
     liftedLocks = strings("liftedLocks"),
@@ -105,7 +124,7 @@ private fun JSONObject.toAdminUnlock() = AdminUnlock(
 
 private fun LiftedWindow.toJson() = JSONObject().put("scheduleId", scheduleId).put("end", end.toEpochMilli())
 
-private fun JSONObject.toLiftedWindow() = LiftedWindow(getString("scheduleId"), Instant.ofEpochMilli(getLong("end")))
+private fun JSONObject.toLiftedWindow() = LiftedWindow(getString("scheduleId"), instant("end"))
 
 private fun LiftedLimits.toJson() = JSONObject()
     .put("day", day.toString())
@@ -127,4 +146,17 @@ private fun JSONObject.toExtraTime() = ExtraTime(
     day = LocalDate.parse(getString("day")),
     total = getOr("total", Duration.ZERO, JSONObject::duration),
     apps = map("apps", JSONObject::duration),
+)
+
+private fun TimeGrant.toJson() = JSONObject()
+    .put("requestId", requestId)
+    .put("at", at.toEpochMilli())
+    .put("app", app)
+    .put("amount", amount.toMillis())
+
+private fun JSONObject.toTimeGrant() = TimeGrant(
+    requestId = getString("requestId"),
+    at = instant("at"),
+    app = getOrNull("app", JSONObject::getString),
+    amount = duration("amount"),
 )

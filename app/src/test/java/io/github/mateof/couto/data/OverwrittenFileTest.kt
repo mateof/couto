@@ -3,6 +3,7 @@ package io.github.mateof.couto.data
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,6 +49,16 @@ class OverwrittenFileTest {
         test.open().words().save("new")
         test.damage("words.json", test.main, content = "{\"word\":\"old\"}")
 
+        assertEquals(Stored.Valid("new"), test.open().words().read())
+    }
+
+    @Test
+    fun `the old file is deleted once the new one is written`() {
+        test.damage("words.json", test.main, content = "{\"word\":\"old\"}")
+
+        assertTrue(test.open().words().save("new"))
+
+        assertFalse(old.exists())
         assertEquals(Stored.Valid("new"), test.open().words().read())
     }
 

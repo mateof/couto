@@ -118,7 +118,7 @@ class RoleKeeper(
         private fun change(replacement: String) {
             try {
                 role.giveTo(replacement)
-                acceptedAtMillis = elapsedMillis()
+                if (role.holders().active != replacement) acceptedAtMillis = elapsedMillis()
             } catch (error: RuntimeException) {
                 failedAtMillis = elapsedMillis()
                 onFailure(error)

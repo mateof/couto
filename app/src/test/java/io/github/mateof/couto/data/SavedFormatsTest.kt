@@ -2,6 +2,7 @@ package io.github.mateof.couto.data
 
 import io.github.mateof.couto.engine.AppAccess
 import io.github.mateof.couto.engine.DailyLimit
+import io.github.mateof.couto.engine.TimeGrant
 import io.github.mateof.couto.monitor.CrashGuard
 import io.github.mateof.couto.security.BootTime
 import io.github.mateof.couto.security.CodeResult
@@ -13,6 +14,7 @@ import java.time.Instant
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,7 +31,7 @@ class SavedFormatsTest {
         PinVault(open(), { BootTime(3, Duration.ofHours(2), Instant.parse("2027-01-10T10:00:00Z")) }, {})
 
     @Test
-    fun `the rules of every published format are kept`() = formats.forEach { format ->
+    fun `the rules of every published format are kept`() = (formats + "1ab2744").forEach { format ->
         val test = installed(format)
 
         repeat(2) {
@@ -42,6 +44,18 @@ class SavedFormatsTest {
             assertEquals("Dormir", state.rules.schedules.single().name)
             assertEquals(Duration.ofMinutes(5), state.extra?.apps?.get("org.example.video"))
         }
+    }
+
+    @Test
+    fun `the state of 1ab2744 has nothing from the panel and a Couto without it will not touch it once changed`() {
+        val test = installed("1ab2744")
+        val store = StateStore(test.open()) { true }
+        assertNull(store.state.value.panelOrder)
+        assertEquals(emptyList<TimeGrant>(), store.state.value.grants)
+
+        store.update { it.copy(lockedHereAt = Instant.EPOCH) }
+
+        assertEquals(2, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
     }
 
     @Test
