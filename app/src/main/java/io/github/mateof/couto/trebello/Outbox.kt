@@ -13,6 +13,7 @@ import org.json.JSONObject
 
 const val KEYS = "claves"
 const val STATUS = "estados"
+const val ORDERS = "ordenes"
 const val REQUESTS = "solicitudes"
 const val NOTICES = "avisos"
 const val USAGE = "uso"
@@ -23,15 +24,17 @@ private const val MOST_OPERATIONS = 25
 private const val MOST_BYTES = 64 * 1024
 private const val MOST_REFUSALS = 20
 private const val SLOT_BYTES = 512 * 1024
-private val sendingOrder = listOf(KEYS, STATUS, REQUESTS, NOTICES, USAGE, INVENTORY)
-private val mostEachMinute = mapOf(REQUESTS to 10, NOTICES to 10)
+private val sendingOrder = listOf(KEYS, STATUS, ORDERS, REQUESTS, NOTICES, USAGE, INVENTORY)
+private val mostEachMinute = mapOf(ORDERS to 10, REQUESTS to 10, NOTICES to 10)
 private val mostWaiting = mapOf(NOTICES to 500, USAGE to 30, REQUESTS to 50)
 private val shortestPause = Duration.ofSeconds(1)
 private val longestPause = Duration.ofHours(1)
 
 data class Outgoing(val collection: String, val key: String, val data: String) {
-    fun toOperation(): JSONObject =
-        JSONObject().put("op", "put").put("collection", collection).put("key", key).put("data", JSONObject(data))
+    fun toOperation(): JSONObject {
+        val operation = if (collection == ORDERS) JSONObject().put("op", "patch").put("id", key) else JSONObject().put("op", "put").put("key", key)
+        return operation.put("collection", collection).put("data", JSONObject(data))
+    }
 }
 
 data class Refusal(val collection: String, val key: String, val error: String)
@@ -39,7 +42,7 @@ data class Refusal(val collection: String, val key: String, val error: String)
 private data class OutboxContent(val waiting: List<Outgoing> = emptyList(), val refusals: List<Refusal> = emptyList())
 
 class Outbox(storage: Storage, private val elapsedMillis: () -> Long) {
-    private val file = storage.overwrittenFile("outbox.json", Format(OutboxContent::toJson, JSONObject::toOutboxContent), SLOT_BYTES)
+    private val file = storage.overwrittenFile("outbox.json", Format(OutboxContent::toJson, JSONObject::toOutboxContent, listOf(::withoutOrders)), SLOT_BYTES)
     private var content = file.read().valueOrNull() ?: OutboxContent()
     private val pausedUntilMillis = mutableMapOf<String, Long>()
     private val currentRefusals = MutableStateFlow(content.refusals)
@@ -123,6 +126,8 @@ fun batchBody(batch: List<Outgoing>): JSONObject = JSONObject().put("ops", JSONA
 private fun OutboxContent.toJson() = JSONObject()
     .put("waiting", JSONArray(waiting.map { JSONObject().put("collection", it.collection).put("key", it.key).put("data", it.data) }))
     .put("refusals", JSONArray(refusals.map { JSONObject().put("collection", it.collection).put("key", it.key).put("error", it.error) }))
+
+private fun withoutOrders(outbox: JSONObject): JSONObject = outbox
 
 private fun JSONObject.toOutboxContent() = OutboxContent(
     waiting = objects("waiting").map { Outgoing(it.getString("collection"), it.getString("key"), it.getString("data")) },

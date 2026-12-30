@@ -17,6 +17,7 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - A parent panel on the phone, with a 6 to 12 digit PIN and a recovery code. Five failed attempts leave an alert and force a wait of 1 hour at most.
 - Links to Trebello with a QR or a code. It receives limits, schedules, locks and approved extra time from there, and keeps the last ones offline.
 - Sends status, daily usage, installed apps and alerts to Trebello. Offline, it keeps them and sends them later. Details in [docs/PRIVACY.md](docs/PRIVACY.md#qué-se-envía-a-trebello) (in Spanish).
+- Changes made in Trebello arrive in seconds. It also accepts three orders: ring the phone, send its status and release it. The panel has no buttons for them yet.
 - The person using the phone can ask for more time and see the answer.
 - One-time codes, created in Trebello, to unlock the phone over a call without sharing the PIN. The phone does not need a connection.
 - "Unlock as administrator" on every lock screen. It works offline.
@@ -35,7 +36,8 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - Browsers built into Settings or into the Wi-Fi sign-in page are neither counted nor blocked.
 - Time only counts while the app is on screen. Background audio and widgets do not add up.
 - Couto prevents changing the time in Settings, but it trusts the time received from the network. A network that forges it can bring limits forward or delay them.
-- With the screen off, a lock from Trebello can take up to 9 minutes, or until the screen is turned on.
+- If the live connection with Trebello is lost, a change can take 1 minute with the screen on and up to 9 with it off, or until it is turned on. If the loss goes unnoticed with the screen off, up to 15.
+- Ringing the phone works in silent mode, but not with Do Not Disturb in total silence. Trebello shows it as failed.
 - No app can draw floating windows over the others. Normal notifications and toasts work.
 - During a lock, an allowed app cannot open others that are not allowed, including Settings. To pick files, allow the Files app too.
 - With several launchers installed, Android may ask which one to use after a lock.

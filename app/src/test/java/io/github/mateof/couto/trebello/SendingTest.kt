@@ -51,7 +51,7 @@ class SendingTest {
         store = StateStore(opened) { false }
         links = LinkStore(opened, box)
         outbox = Outbox(opened) { elapsed }
-        trebello = Trebello(links, store, DeviceApi { elapsed }, SyncPlan({ elapsed }, { 1.0 }), phone, outbox, Reports(outbox, phone) { elapsed })
+        trebello = trebelloIn(opened, store, links, outbox, phone) { elapsed }
     }
 
     private fun paired(device: String = "d1") = Answer(

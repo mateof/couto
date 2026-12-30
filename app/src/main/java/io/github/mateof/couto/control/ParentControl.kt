@@ -24,6 +24,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -85,11 +86,13 @@ class ParentControl(private val context: Context) {
         app.monitor.evaluateSoon()
     }
 
-    fun release(leavePausedApps: Boolean = false) {
-        if (app.releaseReport.isRunning) return
+    fun release(leavePausedApps: Boolean = false, onFinished: suspend (ReleaseResult) -> Unit = {}): Job? {
+        if (app.releaseReport.isRunning) return null
         app.releaseReport.show(ReleaseStatus.Running)
-        app.scope.launch(app.monitor.dispatcher) {
-            when (val result = deviceRelease().run(leavePausedApps)) {
+        return app.scope.launch(app.monitor.dispatcher) {
+            val result = deviceRelease().run(leavePausedApps)
+            onFinished(result)
+            when (result) {
                 is ReleaseResult.StillPaused -> {
                     app.releaseReport.show(ReleaseStatus.StillPaused(result.apps))
                     app.monitor.appsChanged()

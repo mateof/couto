@@ -46,10 +46,10 @@ class MonitorService : Service() {
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             if (network == usable || !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
             usable = network
-            couto.trebello.syncSoon()
+            couto.trebello.networkValidated()
         }
 
-        override fun onAvailable(network: Network) = couto.trebello.syncSoon()
+        override fun onAvailable(network: Network) = couto.trebello.networkChanged()
 
         override fun onLost(network: Network) {
             usable = null

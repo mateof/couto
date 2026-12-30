@@ -17,6 +17,7 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Panel para padres en el propio móvil, con PIN de 6 a 12 cifras y código de recuperación. Cinco intentos fallidos dejan un aviso y obligan a esperar, como mucho 1 hora.
 - Se vincula con Trebello con un QR o un código. Recibe de allí los límites, los horarios, el bloqueo y el tiempo extra aprobado, y conserva los últimos sin conexión.
 - Envía a Trebello el estado, el uso diario, las aplicaciones instaladas y los avisos. Sin conexión, los guarda y los envía al volver. El detalle está en [docs/PRIVACY.md](docs/PRIVACY.md#qué-se-envía-a-trebello).
+- Los cambios hechos en Trebello llegan en segundos. También acepta tres órdenes: hacer sonar el móvil, enviar su estado y liberarlo. El panel aún no tiene botones para ellas.
 - Quien usa el móvil puede pedir más tiempo y ver la respuesta.
 - Códigos de un solo uso, creados en Trebello, para desbloquear el móvil por teléfono sin decir el PIN. El móvil no necesita conexión.
 - «Desbloquear como administrador» en todas las pantallas de bloqueo. Funciona sin conexión.
@@ -35,7 +36,8 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Los navegadores incluidos en los Ajustes o en la pantalla de acceso a una red wifi no cuentan ni se bloquean.
 - El tiempo solo cuenta con la aplicación en pantalla. El audio en segundo plano y los widgets no suman.
 - Couto impide cambiar la hora en los Ajustes, pero confía en la hora que recibe de la red. Una red que la falsifique puede adelantar o retrasar los límites.
-- Con la pantalla apagada, un bloqueo desde Trebello puede tardar hasta 9 minutos, o hasta que se encienda la pantalla.
+- Si se corta la conexión en directo con Trebello, un cambio puede tardar 1 minuto con la pantalla encendida y hasta 9 apagada, o hasta que se encienda. Si con la pantalla apagada el corte no se nota, hasta 15.
+- Hacer sonar el móvil funciona en silencio, pero no con el modo «No molestar» en silencio total. Trebello lo indica como fallo.
 - Ninguna aplicación puede dibujar ventanas flotantes sobre las demás. Los avisos y los mensajes emergentes normales funcionan.
 - Durante un bloqueo, una aplicación permitida no puede abrir otras que no lo estén, tampoco los Ajustes. Para elegir ficheros, permite también la aplicación Archivos.
 - Si hay varios lanzadores instalados, Android puede preguntar cuál usar después de un bloqueo.

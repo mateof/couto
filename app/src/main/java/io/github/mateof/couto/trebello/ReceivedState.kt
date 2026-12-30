@@ -15,6 +15,8 @@ import org.json.JSONObject
 
 private const val DEVICES = "dispositivos"
 private const val RULES = "reglas"
+private val validSeconds = 60L..86_400L
+private val laterOrders = setOf("ubicar", "desinstalar", "actualizar")
 private val requestLifetime = Duration.ofDays(2)
 private val requestMinutes = 1L..1440L
 private val answers = mapOf(
@@ -32,10 +34,29 @@ data class ReceivedRequests(
     val isComplete: Boolean,
 )
 
+enum class OrderType(val key: String, val lifetime: Duration) {
+    RING("sonar", Duration.ofMinutes(10)),
+    REPORT("informar", Duration.ofMinutes(10)),
+    RELEASE("liberar", Duration.ofDays(1)),
+}
+
+data class ReceivedOrder(
+    val id: String,
+    val type: OrderType,
+    val askedAt: Instant,
+    val createdAt: Instant,
+    val validity: Duration,
+    val isNew: Boolean,
+) {
+    val expiresAt: Instant
+        get() = createdAt + minOf(validity, type.lifetime)
+}
+
 data class ReceivedState(
     val rules: ReceivedRules?,
     val order: PanelOrder?,
     val requests: ReceivedRequests?,
+    val phoneOrders: List<ReceivedOrder>,
     val problems: List<String>,
 )
 
@@ -98,7 +119,8 @@ private class StateReader(
         val rules = readRules()
         val order = readOrder()
         val requests = readRequests()
-        return ReceivedState(rules, order, requests, problems.distinct())
+        val phoneOrders = items(ORDERS).orEmpty().mapNotNull { understand(ORDERS, it) { item -> item.toReceivedOrder() } }
+        return ReceivedState(rules, order, requests, phoneOrders, problems.distinct())
     }
 
     private fun readRules(): ReceivedRules? {
@@ -152,6 +174,19 @@ private class StateReader(
     } catch (error: Misunderstood) {
         problems += "$collection/${item.opt("id")}: ${error.field}"
         null
+    }
+
+    private fun JSONObject.toReceivedOrder(): ReceivedOrder? {
+        val data = section("data")
+        if (data.text("tipo") in laterOrders) return null
+        return ReceivedOrder(
+            id = text("id"),
+            type = data.choice("tipo", OrderType.entries.associateBy { it.key }),
+            askedAt = data.momentOrNull("pedidaEn") ?: throw Misunderstood("pedidaEn"),
+            createdAt = momentOrNull("updatedAt") ?: throw Misunderstood("updatedAt"),
+            validity = Duration.ofSeconds(data.wholeOrNull("vigencia", validSeconds) ?: throw Misunderstood("vigencia")),
+            isNew = data.choice("estado", mapOf("creada" to true, "enviada" to false)),
+        )
     }
 
     private fun JSONObject.toTimeRequest(): TimeRequest? {

@@ -12,6 +12,9 @@ import io.github.mateof.couto.security.CodeResult
 import io.github.mateof.couto.security.PinResult
 import io.github.mateof.couto.security.PinVault
 import io.github.mateof.couto.trebello.LinkStore
+import io.github.mateof.couto.trebello.NOTICES
+import io.github.mateof.couto.trebello.ORDERS
+import io.github.mateof.couto.trebello.Outbox
 import io.github.mateof.couto.trebello.TestBox
 import java.io.File
 import java.time.Duration
@@ -94,6 +97,41 @@ class SavedFormatsTest {
         assertEquals("trebello", link.keyAlias)
         assertTrue(link.hasUnlockCodes)
         assertEquals("trebello", LinkStore(installed("6442a69").open(), TestBox()).link.value?.keyAlias)
+    }
+
+    @Test
+    fun `what eb07348 had not sent yet is kept and the answers to orders are added to it`() {
+        val test = installed("eb07348")
+        Outbox(test.open()) { 0 }.put(ORDERS, "one", JSONObject().put("estado", "enviada"))
+
+        val waiting = Outbox(test.open()) { 0 }.waiting
+
+        assertEquals(listOf(NOTICES to "a027f4e2-c215-431b-b248-5cb33b4061a1", ORDERS to "one"), waiting.map { it.collection to it.key })
+        assertEquals("pin_fallos", JSONObject(waiting.first().data).getString("tipo"))
+    }
+
+    @Test
+    fun `eb07348 does not write over the answers to orders that it cannot send`() {
+        val test = installed("eb07348")
+        Outbox(test.open()) { 0 }.put(ORDERS, "one", JSONObject().put("estado", "enviada"))
+        val older = test.open().overwrittenFile("outbox.json", Format<JSONObject>({ it }, { it }), slotBytes = 512 * 1024)
+
+        older.read()
+        older.save(JSONObject())
+
+        assertEquals(2, Outbox(test.open()) { 0 }.waiting.size)
+    }
+
+    @Test
+    fun `a phone linked with eb07348 keeps its link its rules and its notices`() {
+        val test = installed("eb07348")
+
+        val state = StateStore(test.open()) { true }.state.value
+
+        assertFalse(state.areRulesLost)
+        assertEquals(AppAccess.BLOCKED, state.rules.apps["org.example.video"])
+        assertFalse(checkNotNull(LinkStore(test.open(), TestBox()).link.value).isRevoked)
+        assertEquals(listOf(NoticeType.APP_NOT_BLOCKED, NoticeType.PIN_FAILURES), NoticeLog(test.open()) { Instant.EPOCH }.notices.value.map { it.type })
     }
 
     @Test

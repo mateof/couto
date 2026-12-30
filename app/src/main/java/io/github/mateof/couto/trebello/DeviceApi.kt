@@ -28,6 +28,7 @@ private class Request(
     val token: String? = null,
     val body: JSONObject? = null,
     val etag: String? = null,
+    val readMillis: Int? = null,
 )
 
 private class Patience(val connectMillis: Int, val readMillis: Int, val totalMillis: Long)
@@ -40,7 +41,7 @@ class DeviceApi(private val elapsedMillis: () -> Long) {
             .put("model", phone.model)
             .put("platform", "android")
             .put("appVersion", phone.appVersion)
-        return send(server, Request("POST", "pair", body = body), patient)
+        return send(server, Request("POST", "pair", body = body), patient, ::exchange)
     }
 
     fun state(servers: List<ServerAddress>, token: String, etag: String?): Reply =
@@ -49,19 +50,51 @@ class DeviceApi(private val elapsedMillis: () -> Long) {
     fun batch(servers: List<ServerAddress>, token: String, body: JSONObject): Reply =
         sendToFirst(servers, Request("POST", "batch", token, body))
 
-    fun unpair(servers: List<ServerAddress>, token: String): Reply = sendToFirst(servers, Request("DELETE", "me", token, JSONObject()))
-
-    private fun sendToFirst(servers: List<ServerAddress>, request: Request): Reply {
-        servers.dropLast(1).forEach { server ->
-            val reply = send(server, request, brief)
-            if (reply !is Reply.NoConnection && reply !is Reply.Unexpected) return reply
-        }
-        return send(servers.last(), request, patient)
+    fun events(
+        servers: List<ServerAddress>,
+        token: String,
+        call: EventCall,
+        onHeard: () -> Unit,
+        onEvent: (ServerEvent) -> Unit,
+    ): Reply = sendToFirst(servers, Request("GET", "events", token, readMillis = LONGEST_SILENCE_MILLIS)) { connection, _, patience ->
+        val startedAt = elapsedMillis()
+        call.opening(connection)
+        connection.setRequestProperty("Accept", "text/event-stream")
+        connection.setRequestProperty("Accept-Encoding", "identity")
+        val isStream = connection.responseCode == HttpURLConnection.HTTP_OK
+        call.checkOpen()
+        if (isStream) listen(connection.inputStream.buffered(), onHeard, onEvent) else readReply(connection, startedAt, patience)
     }
 
-    private fun send(server: ServerAddress, request: Request, patience: Patience): Reply = try {
+    fun unpair(servers: List<ServerAddress>, token: String): Reply = sendToFirst(servers, Request("DELETE", "me", token, JSONObject()))
+
+    private fun listen(events: InputStream, onHeard: () -> Unit, onEvent: (ServerEvent) -> Unit): Reply {
+        var isRevoked = false
+        events.readEvents(onHeard) { if (it == ServerEvent.REVOKED) isRevoked = true else onEvent(it) }
+        return if (isRevoked) Reply.Revoked else Reply.NoConnection
+    }
+
+    private fun sendToFirst(
+        servers: List<ServerAddress>,
+        request: Request,
+        exchange: (HttpURLConnection, Request, Patience) -> Reply = ::exchange,
+    ): Reply {
+        servers.dropLast(1).forEach { server ->
+            val reply = send(server, request, brief, exchange)
+            if (reply !is Reply.NoConnection && reply !is Reply.Unexpected) return reply
+        }
+        return send(servers.last(), request, patient, exchange)
+    }
+
+    private fun send(
+        server: ServerAddress,
+        request: Request,
+        patience: Patience,
+        exchange: (HttpURLConnection, Request, Patience) -> Reply,
+    ): Reply = try {
         val connection = URL("${server.origin}/api/devices/v1/${request.path}").openConnection() as HttpURLConnection
         try {
+            prepare(connection, request, patience)
             exchange(connection, request, patience)
         } finally {
             connection.disconnect()
@@ -70,23 +103,30 @@ class DeviceApi(private val elapsedMillis: () -> Long) {
         Reply.NoConnection
     }
 
-    private fun exchange(connection: HttpURLConnection, request: Request, patience: Patience): Reply {
-        val startedAt = elapsedMillis()
+    private fun prepare(connection: HttpURLConnection, request: Request, patience: Patience) {
         connection.apply {
             requestMethod = request.method
             instanceFollowRedirects = false
             useCaches = false
             connectTimeout = patience.connectMillis
-            readTimeout = patience.readMillis
+            readTimeout = request.readMillis ?: patience.readMillis
             setRequestProperty("Accept", "application/json")
             request.token?.let { setRequestProperty("Authorization", "Bearer $it") }
             request.etag?.let { setRequestProperty("If-None-Match", it) }
         }
+    }
+
+    private fun exchange(connection: HttpURLConnection, request: Request, patience: Patience): Reply {
+        val startedAt = elapsedMillis()
         request.body?.let {
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.outputStream.use { output -> output.write(it.toString().encodeToByteArray()) }
         }
+        return readReply(connection, startedAt, patience)
+    }
+
+    private fun readReply(connection: HttpURLConnection, startedAt: Long, patience: Patience): Reply {
         val status = connection.responseCode
         val answeredAt = elapsedMillis()
         val retryAfter = connection.getHeaderField("Retry-After")?.toLongOrNull()?.takeIf { it >= 0 }?.let(Duration::ofSeconds)
@@ -125,6 +165,7 @@ class DeviceApi(private val elapsedMillis: () -> Long) {
     }
 
     private companion object {
+        const val LONGEST_SILENCE_MILLIS = 60_000
         val brief = Patience(connectMillis = 1_500, readMillis = 3_000, totalMillis = 5_000)
         val patient = Patience(connectMillis = 10_000, readMillis = 15_000, totalMillis = 30_000)
     }

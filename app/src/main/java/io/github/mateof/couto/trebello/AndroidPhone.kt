@@ -16,10 +16,15 @@ import io.github.mateof.couto.CoutoApp
 import io.github.mateof.couto.R
 import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.apps.InstalledApp
+import io.github.mateof.couto.control.ParentControl
 import io.github.mateof.couto.engine.ClockAnchor
 import io.github.mateof.couto.monitor.DeviceSnapshot
+import io.github.mateof.couto.policy.ReleaseResult
 import io.github.mateof.couto.ui.setup.BatteryExemption
+import java.io.Closeable
 import java.time.Instant
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AndroidPhone(private val app: CoutoApp) : PhoneSide {
     private val power = app.getSystemService(PowerManager::class.java)
@@ -62,6 +67,31 @@ class AndroidPhone(private val app: CoutoApp) : PhoneSide {
     override fun installedApps(): List<InstalledApp> = app.catalog.installed(app.store.state.value.inventory.unreviewed)
 
     override fun appName(app: String): String = this.app.catalog.label(app)
+
+    override fun keepAwake(): Closeable {
+        val lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "couto:trebello").apply { acquire(LONGEST_AWAKE_MILLIS) }
+        return Closeable { if (lock.isHeld) lock.release() }
+    }
+
+    override suspend fun ring(): String? = Ringer(app).ring()
+
+    override suspend fun refreshReport(): String? {
+        val previous = app.monitor.snapshot.value
+        app.monitor.evaluateSoon()
+        val fresh = withTimeoutOrNull(LONGEST_EVALUATION_MILLIS) { app.monitor.snapshot.first { it != null && it !== previous } }
+        return if (fresh == null) "sin_estado" else null
+    }
+
+    override suspend fun release(onFinished: suspend (problem: String?) -> Unit): Boolean {
+        val release = ParentControl(app).release { onFinished(problemOf(it)) } ?: return false
+        release.join()
+        return true
+    }
+
+    private fun problemOf(result: ReleaseResult): String? = when (result) {
+        is ReleaseResult.StillPaused -> "apps_en_pausa"
+        is ReleaseResult.Released -> "incompleta".takeIf { result.failedSteps.isNotEmpty() }
+    }
 
     override fun reportFailure(error: Exception) {
         Log.e("CoutoTrebello", "The synchronization failed", error)
@@ -118,5 +148,7 @@ class AndroidPhone(private val app: CoutoApp) : PhoneSide {
 
     private companion object {
         const val LONGEST_NAME = 80
+        const val LONGEST_AWAKE_MILLIS = 60_000L
+        const val LONGEST_EVALUATION_MILLIS = 10_000L
     }
 }

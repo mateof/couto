@@ -13,6 +13,7 @@ Sin vincular, Couto no se conecta a ningún sitio. Si un adulto lo vincula con T
 | Notificaciones | Mostrar que Couto está activo y avisar del tiempo que queda. Couto se lo concede a sí mismo al preparar el móvil |
 | Ocultar ventanas flotantes | Que ninguna aplicación tape las pantallas de Couto ni capture el PIN |
 | Internet y estado de la red | Hablar con el Trebello vinculado y volver a intentarlo al recuperar la conexión |
+| Mantener el móvil despierto | Terminar un envío o una orden con la pantalla apagada, como mucho 1 minuto cada vez |
 | Cámara | Leer el código QR al vincular. Se pide al tocar «Escanear el código». La imagen se analiza en el móvil, sin guardarla ni enviarla. Se puede escribir el código en su lugar |
 | Funcionar sin límite de batería | Que Android no detenga Couto. Se pide en el asistente y se puede rechazar |
 | Servicio en primer plano y arranque | Seguir activo después de reiniciar |
@@ -26,6 +27,7 @@ Sin vincular, Couto no se conecta a ningún sitio. Si un adulto lo vincula con T
 - Una segunda copia de las reglas, del PIN y del código, por si la primera se daña. Si un fichero se daña, se guarda aparte.
 - Si está vinculado: la dirección de Trebello, el nombre de su app, el identificador del móvil en ella, la clave de acceso y la clave de los códigos de un solo uso. Las dos claves van cifradas con el almacén de claves de Android.
 - El tiempo extra aprobado en Trebello, el último bloqueo recibido y las peticiones de tiempo de los dos últimos días.
+- El identificador y el resultado de las últimas 500 órdenes recibidas de Trebello, para no repetirlas.
 - Lo que falta por enviar a Trebello, hasta que haya conexión: como mucho 500 avisos, 50 peticiones y el uso de 30 días. También lo último que Trebello no aceptó, sin su contenido.
 - El PIN y el código de recuperación, solo como resumen criptográfico (PBKDF2). No se pueden leer.
 
@@ -38,7 +40,9 @@ Solo si el móvil está vinculado, y solo a la dirección que se escribió o esc
 | Cuándo | Qué se envía | Qué se recibe |
 |---|---|---|
 | Al vincular | El código, la marca, el modelo y la versión de Couto | La clave de acceso |
-| Cada minuto con la pantalla encendida, cada 5 a 9 minutos apagada, y al encenderla o recuperar la red | La clave de acceso | Límites, horarios, bloqueo, tiempo extra aprobado y la hora |
+| Siempre que haya red | La clave de acceso, en una conexión que se queda abierta | Señales sin datos: hay cambios, o el móvil se ha desvinculado |
+| Cuando hay cambios, y al encender la pantalla o recuperar la red. Si no, cada 5 minutos con la pantalla encendida y cada 15 apagada. Sin la conexión abierta, cada minuto encendida y cada 5 a 9 apagada | La clave de acceso | Límites, horarios, bloqueo, tiempo extra aprobado, órdenes y la hora |
+| Al recibir una orden y al terminarla | Si se ha recibido, si se ha hecho o por qué no, y la hora | Nada |
 | Una vez, después de vincular | La clave de los códigos de un solo uso, creada en el móvil | Nada |
 | Al cambiar un bloqueo, un permiso o un límite. Si no cambia nada, cada 5 minutos con la pantalla encendida y cada 15 apagada, o algo más tarde si el móvil duerme | El estado: hora, batería, tipo de conexión (wifi o datos, sin el nombre de la red), modelo, versiones de Android y de Couto, zona horaria, permisos de Couto, bloqueo o desbloqueo activo, tiempo usado y extra, reglas aplicadas y problemas de Couto | Nada |
 | Con la misma frecuencia, y al acabar el día | Los segundos de uso de cada aplicación en el día y el total. No las horas a las que se usó | Nada |

@@ -7,6 +7,7 @@ import io.github.mateof.couto.data.TimeRequest
 import io.github.mateof.couto.engine.ClockAnchor
 import io.github.mateof.couto.engine.DailyUsage
 import io.github.mateof.couto.security.UnlockKey
+import java.io.Closeable
 import java.security.GeneralSecurityException
 import java.time.Duration
 import java.time.Instant
@@ -15,6 +16,7 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,6 +58,14 @@ interface PhoneSide {
 
     fun appName(app: String): String
 
+    fun keepAwake(): Closeable
+
+    suspend fun ring(): String?
+
+    suspend fun refreshReport(): String?
+
+    suspend fun release(onFinished: suspend (problem: String?) -> Unit): Boolean
+
     fun reportFailure(error: Exception)
 }
 
@@ -67,6 +77,8 @@ class Trebello(
     private val phone: PhoneSide,
     private val outbox: Outbox,
     private val reports: Reports,
+    private val events: EventStream,
+    private val orders: OrderRunner,
 ) {
     private val uploader = Uploader(links, outbox, store, api)
     private val turn = Mutex()
@@ -80,7 +92,9 @@ class Trebello(
     val status: StateFlow<SyncStatus> = current.asStateFlow()
     val refusals: StateFlow<List<Refusal>> = outbox.refusals
 
-    suspend fun run() {
+    suspend fun run(): Unit = coroutineScope {
+        launch { events.run(::followed, ::syncSoon) }
+        launch { orders.run(::sendSoon, ::deliverAnswers) }
         while (true) {
             syncOnce()
             val waitMillis = if (canSync()) plan.waitMillis else null
@@ -94,18 +108,24 @@ class Trebello(
         wake.trySend(Unit)
     }
 
+    fun networkChanged() = events.networkChanged()
+
+    fun networkValidated() {
+        if (!events.isOpen) syncSoon()
+    }
+
     fun screenTurnedOff() {
         plan.sleep()
         wake.trySend(Unit)
     }
 
     fun phoneChanged() {
-        if (link.value?.isRevoked == false && reports.hasNews()) syncSoon()
+        if (link.value?.isRevoked == false && reports.hasNews()) sendSoon()
     }
 
     fun noticed(notice: Notice) {
         val data = noticeData(notice, phone::appName) ?: return
-        if (links.whileLinked { outbox.put(NOTICES, notice.id, data) }) syncSoon()
+        if (links.whileLinked { outbox.put(NOTICES, notice.id, data) }) sendSoon()
     }
 
     fun dayEnded(usage: DailyUsage) {
@@ -118,7 +138,7 @@ class Trebello(
             outbox.put(REQUESTS, UUID.randomUUID().toString(), requestData(app, app?.let(phone::appName), minutes, askedAt))
             store.update { it.copy(requests = it.requests + TimeRequest(askedAt, app, minutes)) }
         }
-        if (isAsked) syncSoon()
+        if (isAsked) sendSoon()
     }
 
     fun unlockKey(): UnlockKey? = links.unlockKey()
@@ -161,7 +181,29 @@ class Trebello(
         wake.trySend(Unit)
     }
 
+    private fun sendSoon() {
+        plan.askNow(isToRead = false)
+        wake.trySend(Unit)
+    }
+
+    private fun followed(isFollowing: Boolean) {
+        plan.follow(isFollowing, phone.isInteractive)
+        wake.trySend(Unit)
+    }
+
+    private suspend fun deliverAnswers(link: Link) {
+        val delivery = CoroutineScope(Dispatchers.IO).launch {
+            try {
+                turn.withLock { links.token(link)?.let { uploader.upload(link, it) } }
+            } catch (error: RuntimeException) {
+                phone.reportFailure(error)
+            }
+        }
+        withTimeoutOrNull(LONGEST_DELIVERY_MILLIS) { delivery.join() }
+    }
+
     private fun forgetReported() {
+        orders.clear()
         outbox.clear()
         reports.startAgain()
         store.update { it.copy(requests = emptyList(), ruleVersions = emptyMap(), lockReply = null) }
@@ -172,7 +214,7 @@ class Trebello(
     private suspend fun syncOnce() = withContext(Dispatchers.IO) {
         turn.withLock {
             val link = link.value
-            if (link != null && canSync() && plan.waitMillis == 0L) sync(link)
+            if (link != null && canSync() && plan.waitMillis == 0L) phone.keepAwake().use { sync(link) }
         }
     }
 
@@ -219,6 +261,8 @@ class Trebello(
             phone.reportFailure(error)
             Failure(SyncProblem.UNEXPECTED_ANSWER)
         }
+        orders.startDelivered()
+        events.checkConnection()
         if (!canSync()) return
         if (failure == null) {
             plan.succeeded(phone.isInteractive, outbox.waitMillis())
@@ -231,7 +275,8 @@ class Trebello(
 
     private fun exchange(link: Link): Failure? {
         val token = links.token(link) ?: return Failure(SyncProblem.TOKEN_LOST)
-        return download(link, token) ?: upload(link, token)
+        val failure = if (plan.takeReading(phone.isInteractive)) download(link, token) else null
+        return failure ?: upload(link, token)
     }
 
     private fun upload(link: Link, token: String): Failure? {
@@ -257,11 +302,12 @@ class Trebello(
     private fun receive(link: Link, reply: Reply.Success): Failure? {
         val body = reply.body
         val received = body?.let { readState(it, link.deviceId) } ?: return Failure(SyncProblem.UNEXPECTED_ANSWER)
-        learnTime(body, reply)
+        val serverTime = learnTime(body, reply)
         val lan = lanAddress(body.opt("lanUrl") as? String)
         val isApplied = links.whileCurrent(link, { it.copy(lan = lan) }) {
             val unsent = outbox.waiting.filter { it.collection == REQUESTS }.map { it.askedAt() }.toSet()
             store.update { it.receiving(received, phone.now(), unsent) }
+            if (serverTime != null) orders.receive(link, received.phoneOrders, serverTime)
             etag = reply.etag
             current.value = current.value.copy(misunderstood = received.problems)
         }
@@ -269,13 +315,15 @@ class Trebello(
         return null
     }
 
-    private fun learnTime(body: JSONObject, reply: Reply.Success) {
-        val serverMillis = body.opt("serverTime") as? Long ?: return
-        if (serverMillis > EARLIEST_BELIEVABLE_MILLIS) phone.learnTime(ClockAnchor(serverMillis, reply.elapsedMillis))
+    private fun learnTime(body: JSONObject, reply: Reply.Success): Instant? {
+        val serverMillis = (body.opt("serverTime") as? Long)?.takeIf { it > EARLIEST_BELIEVABLE_MILLIS } ?: return null
+        phone.learnTime(ClockAnchor(serverMillis, reply.elapsedMillis))
+        return Instant.ofEpochMilli(serverMillis)
     }
 
     private companion object {
         const val TOO_MANY_REQUESTS = 429
+        const val LONGEST_DELIVERY_MILLIS = 10_000L
         const val EARLIEST_BELIEVABLE_MILLIS = 1_767_225_600_000L
     }
 }

@@ -33,8 +33,7 @@ class TrebelloTest {
 
     private fun open(): Trebello = storage.open().let {
         store = StateStore(it) { false }
-        val outbox = Outbox(it) { elapsed }
-        Trebello(LinkStore(it, box), store, DeviceApi { elapsed }, SyncPlan({ elapsed }, { 1.0 }), phone, outbox, Reports(outbox, phone) { elapsed })
+        trebelloIn(it, store, LinkStore(it, box), Outbox(it) { elapsed }, phone) { elapsed }
     }
 
     @After

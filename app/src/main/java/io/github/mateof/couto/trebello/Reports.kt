@@ -36,6 +36,13 @@ class Reports(private val outbox: Outbox, private val phone: PhoneSide, private 
     }
 
     @Synchronized
+    fun renew() {
+        reportedStanding = null
+        routineDueAtMillis = 0
+        collect()
+    }
+
+    @Synchronized
     fun startAgain() {
         noticedStanding = null
         reportedStanding = null

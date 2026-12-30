@@ -34,6 +34,17 @@
 8. Añade las cuentas que necesites.
 9. Elige los límites, los horarios y las aplicaciones: en Trebello si está vinculado, o en «Para padres» si no.
 
+## Según la marca
+
+> **Sin probar.** Couto solo se ha probado en el emulador de Android. Estos pasos salen de la documentación de los fabricantes y de otras aplicaciones, y los menús pueden cambiar con la versión.
+
+| Marca | Antes de conectar el cable | Después del asistente |
+|---|---|---|
+| Samsung | Apaga «Bloqueador automático» en Ajustes, Seguridad y privacidad. Puede impedir la instalación y las órdenes por USB. No crees la Carpeta Segura: puede impedir el paso 5 | Añade Couto a las aplicaciones que nunca se suspenden, en los ajustes de batería |
+| Xiaomi, Redmi y POCO | Si `adb` no puede instalar Couto o falla el paso 5, busca en las opciones de desarrollo los ajustes de instalación y de seguridad por USB. Si te piden iniciar sesión con una cuenta, quítala antes del paso 5 | Activa «Inicio automático» para Couto y elige «Sin restricciones» en su ahorro de batería |
+
+Después, reinicia el dispositivo y comprueba que Couto sigue activo, también a la mañana siguiente.
+
 ## Vincular con Trebello
 
 1. En la app Couto de Trebello, añade el dispositivo y pide un código. Caduca a los 10 minutos y sirve una vez.
@@ -46,6 +57,18 @@ La dirección debe ser https. También vale http con una dirección IP de tu red
 Desde ese momento los límites, los horarios y las aplicaciones se cambian en Trebello. Bloquear, desbloquear y dar tiempo con el PIN siguen funcionando en el móvil, también sin conexión.
 
 «Desvincular», en la misma pantalla, conserva las reglas y el bloqueo que haya y permite volver a cambiarlos en el móvil. Si no hay conexión, desvincúlalo también en Trebello.
+
+### Órdenes desde Trebello
+
+Couto ya las acepta, pero la app de Trebello todavía no tiene botones para darlas.
+
+| Orden | Qué hace |
+|---|---|
+| Hacer sonar | Suena 10 segundos a todo volumen por el canal de alarma, también en silencio |
+| Enviar el estado | Actualiza en Trebello la batería, los permisos y el uso |
+| Liberar | Lo mismo que «Liberar este móvil»: quita Couto como administrador y no se puede deshacer desde Trebello |
+
+Las dos primeras caducan a los 10 minutos y «Liberar» a las 24 horas. Cada orden se hace una sola vez. Si el móvil se apaga a mitad, no la repite.
 
 ## Desbloquear sin conexión
 

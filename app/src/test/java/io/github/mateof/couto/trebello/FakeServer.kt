@@ -33,7 +33,17 @@ class FakeServer : AutoCloseable {
     private val answers = ConcurrentLinkedQueue<Answer>()
     val received = ConcurrentLinkedQueue<Received>()
     val batches = ConcurrentLinkedQueue<Received>()
+    var unprepared = Answer(500, "no answer prepared")
     var beforeAnswering: () -> Unit = {}
+
+    val followers = ConcurrentLinkedQueue<Received>()
+    private val open = ConcurrentLinkedQueue<Socket>()
+    val following: Int
+        get() = open.size
+    private val eventAnswers = ConcurrentLinkedQueue<Answer>()
+
+    @Volatile
+    var isStreaming = false
 
     @Volatile
     var answerBatch: (Received) -> Answer = answerEach { null }
@@ -55,7 +65,34 @@ class FakeServer : AutoCloseable {
 
     fun answer(vararg next: Answer) = answers.addAll(next)
 
-    override fun close() = socket.close()
+    fun answerEvents(vararg next: Answer) = eventAnswers.addAll(next)
+
+    fun emit(event: String) = open.forEach { it.write("event: $event\ndata: {}\n\n") }
+
+    fun hangUp() = generateSequence(open::poll).forEach(Socket::close)
+
+    override fun close() {
+        hangUp()
+        socket.close()
+    }
+
+    private fun follow(connection: Socket) {
+        connection.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nConnection: close\r\n\r\n")
+        connection.write("event: ready\ndata: {}\n\n: ping\n\n")
+        open += connection
+        try {
+            while (connection.getInputStream().read() != -1) Unit
+        } catch (_: java.io.IOException) {
+            return
+        } finally {
+            open -= connection
+        }
+    }
+
+    private fun Socket.write(text: String) = getOutputStream().run {
+        write(text.encodeToByteArray())
+        flush()
+    }
 
     private fun answer(connection: Socket) {
         val input = BufferedInputStream(connection.getInputStream())
@@ -65,13 +102,19 @@ class FakeServer : AutoCloseable {
             .associate { it.substringBefore(":").lowercase() to it.substringAfter(":").trim() }
         val body = ByteArray(headers["content-length"]?.toInt() ?: 0).also { input.readFully(it) }
         val request = Received(line, headers, body.decodeToString())
-        val answer = if ("/batch " in line) {
+        if ("/events " in line) {
+            followers += request
+            if (isStreaming && eventAnswers.isEmpty()) return follow(connection)
+        }
+        val answer = if ("/events " in line) {
+            eventAnswers.poll() ?: Answer(503, """{"error":"stopping"}""")
+        } else if ("/batch " in line) {
             batches += request
             answerBatch(request)
         } else {
             received += request
             beforeAnswering()
-            answers.poll() ?: Answer(500, "no answer prepared")
+            answers.poll() ?: unprepared
         }
         Thread.sleep(answer.delayMillis)
         val head = "HTTP/1.1 ${answer.status} Status\r\nConnection: close\r\nContent-Length: ${answer.announcedBytes}\r\n" +

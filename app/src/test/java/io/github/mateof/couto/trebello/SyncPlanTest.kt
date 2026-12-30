@@ -2,6 +2,7 @@ package io.github.mateof.couto.trebello
 
 import java.time.Duration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,6 +21,44 @@ class SyncPlanTest {
         assertEquals(300_000, plan.waitMillis)
         plan.succeeded(isInteractive = false)
         assertEquals(300_000, plan.waitMillis)
+    }
+
+    @Test
+    fun `following the server it asks every five minutes or every fifteen with the screen off and sooner once it stops`() {
+        plan.follow(true, isInteractive = true)
+        plan.succeeded(isInteractive = true)
+        assertEquals(300_000, plan.waitMillis)
+        plan.sleep()
+        assertEquals(900_000, plan.waitMillis)
+        plan.succeeded(isInteractive = false)
+        assertEquals(900_000, plan.waitMillis)
+
+        plan.follow(false, isInteractive = false)
+        assertEquals(300_000, plan.waitMillis)
+        plan.follow(false, isInteractive = true)
+        assertEquals(60_000, plan.waitMillis)
+    }
+
+    @Test
+    fun `following the server it reads when asked when it failed or after a while but not only to send`() {
+        plan.follow(true, isInteractive = true)
+        assertTrue(plan.takeReading(isInteractive = true))
+
+        plan.askNow(isToRead = false)
+        assertFalse(plan.takeReading(isInteractive = true))
+        plan.askNow()
+        plan.askNow(isToRead = false)
+        assertTrue(plan.takeReading(isInteractive = true))
+        plan.failed(isInteractive = true, retryAfter = null)
+        assertTrue(plan.takeReading(isInteractive = true))
+        elapsed += 299_999
+        assertFalse(plan.takeReading(isInteractive = true))
+        elapsed += 1
+        assertTrue(plan.takeReading(isInteractive = true))
+
+        plan.follow(false, isInteractive = true)
+        plan.askNow(isToRead = false)
+        assertTrue(plan.takeReading(isInteractive = true))
     }
 
     @Test

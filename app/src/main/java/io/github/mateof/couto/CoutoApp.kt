@@ -34,7 +34,9 @@ import io.github.mateof.couto.security.PinVault
 import io.github.mateof.couto.security.UnlockCodes
 import io.github.mateof.couto.trebello.AndroidPhone
 import io.github.mateof.couto.trebello.DeviceApi
+import io.github.mateof.couto.trebello.EventStream
 import io.github.mateof.couto.trebello.LinkStore
+import io.github.mateof.couto.trebello.OrderRunner
 import io.github.mateof.couto.trebello.Outbox
 import io.github.mateof.couto.trebello.Reports
 import io.github.mateof.couto.trebello.SyncPlan
@@ -76,14 +78,19 @@ open class CoutoApp : Application() {
     val trebello by lazy {
         val phone = AndroidPhone(this)
         val outbox = Outbox(storage, SystemClock::elapsedRealtime)
+        val links = LinkStore(storage, KeystoreBox { Log.e("CoutoTrebello", "The Keystore failed", it) })
+        val api = DeviceApi(SystemClock::elapsedRealtime)
+        val reports = Reports(outbox, phone, SystemClock::elapsedRealtime)
         Trebello(
-            links = LinkStore(storage, KeystoreBox { Log.e("CoutoTrebello", "The Keystore failed", it) }),
+            links = links,
             store = store,
-            api = DeviceApi(SystemClock::elapsedRealtime),
+            api = api,
             plan = SyncPlan(SystemClock::elapsedRealtime, Random::nextDouble),
             phone = phone,
             outbox = outbox,
-            reports = Reports(outbox, phone, SystemClock::elapsedRealtime),
+            reports = reports,
+            events = EventStream(links, api, phone, SystemClock::elapsedRealtime, Random::nextDouble),
+            orders = OrderRunner(storage, links, outbox, reports, phone, SystemClock::elapsedRealtime),
         )
     }
 

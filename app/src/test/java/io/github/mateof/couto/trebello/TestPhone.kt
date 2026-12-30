@@ -3,6 +3,9 @@ package io.github.mateof.couto.trebello
 import io.github.mateof.couto.apps.InstalledApp
 import io.github.mateof.couto.engine.ClockAnchor
 import io.github.mateof.couto.security.SecretBox
+import io.github.mateof.couto.data.StateStore
+import io.github.mateof.couto.data.Storage
+import java.io.Closeable
 import java.security.GeneralSecurityException
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
@@ -35,7 +38,33 @@ class TestPhone : PhoneSide {
     var changes = 0
     val waits = CopyOnWriteArrayList<Long?>()
 
-    override fun now(): Instant = Instant.ofEpochMilli(SERVER_TIME)
+    var time: Instant = Instant.ofEpochMilli(SERVER_TIME)
+    var problem: String? = null
+    var isReleasing = false
+    var whileActing: suspend () -> Unit = {}
+    var onForgotten: () -> Unit = {}
+    val actions = CopyOnWriteArrayList<String>()
+
+    override fun now(): Instant = time
+
+    override fun keepAwake() = Closeable {}
+
+    override suspend fun ring() = act("ring")
+
+    override suspend fun refreshReport() = act("report")
+
+    override suspend fun release(onFinished: suspend (problem: String?) -> Unit): Boolean {
+        if (isReleasing) return false
+        onFinished(act("release"))
+        if (problem == null) onForgotten()
+        return true
+    }
+
+    private suspend fun act(action: String): String? {
+        actions += action
+        whileActing()
+        return problem
+    }
 
     override fun describe() = PhoneDescription("Brand Model", "Model", "1.2.3")
 
@@ -62,4 +91,20 @@ class TestPhone : PhoneSide {
     override fun appName(app: String) = "The $app"
 
     override fun reportFailure(error: Exception) = Unit
+}
+
+fun trebelloIn(storage: Storage, store: StateStore, links: LinkStore, outbox: Outbox, phone: PhoneSide, elapsed: () -> Long): Trebello {
+    val api = DeviceApi(elapsed)
+    val reports = Reports(outbox, phone, elapsed)
+    return Trebello(
+        links = links,
+        store = store,
+        api = api,
+        plan = SyncPlan(elapsed) { 1.0 },
+        phone = phone,
+        outbox = outbox,
+        reports = reports,
+        events = EventStream(links, api, phone, elapsed) { 0.0 },
+        orders = OrderRunner(storage, links, outbox, reports, phone, elapsed),
+    )
 }
