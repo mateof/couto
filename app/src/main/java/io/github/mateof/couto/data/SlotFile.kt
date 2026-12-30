@@ -6,15 +6,17 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 
 class SlotFile(val file: File, private val slotBytes: Int, private val disk: Disk) {
+    val totalBytes = slotBytes * SLOTS
+
     fun read(): ByteArray? = newest()?.content
 
     @Throws(IOException::class)
     fun write(content: ByteArray) {
         if (content.size > slotBytes - HEADER_BYTES) throw IOException("${file.name} does not fit in its slot")
         val current = if (file.exists()) newest() else null
-        if (file.length() != (slotBytes * SLOTS).toLong()) {
+        if (file.length() != totalBytes.toLong()) {
             val first = slot((current?.sequence ?: 0) + 1, content)
-            disk.replace(file, first + ByteArray(slotBytes * SLOTS - first.size) { FILLER })
+            disk.replace(file, first + ByteArray(totalBytes - first.size) { FILLER })
             return
         }
         val target = if (current?.index == 0) 1 else 0

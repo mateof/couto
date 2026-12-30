@@ -10,19 +10,21 @@ import java.util.concurrent.CopyOnWriteArrayList
 class TestBox : SecretBox {
     var key = 7
     var isBroken = false
-    var isDestroyed = false
+    val aliases = mutableSetOf<String>()
+    val isDestroyed: Boolean
+        get() = aliases.isEmpty()
 
-    override fun seal(secret: String): String {
+    override fun seal(alias: String, secret: String): String {
+        aliases += alias
         if (isBroken) throw GeneralSecurityException("No key")
-        isDestroyed = false
-        return "$key:" + secret.map { (it.code + key).toChar() }.joinToString("")
+        return "$alias/$key:" + secret.map { (it.code + key).toChar() }.joinToString("")
     }
 
-    override fun open(sealed: String): String? =
-        sealed.takeIf { !isDestroyed && it.startsWith("$key:") }?.substringAfter(":")?.map { (it.code - key).toChar() }?.joinToString("")
+    override fun open(alias: String, sealed: String): String? =
+        sealed.takeIf { alias in aliases && it.startsWith("$alias/$key:") }?.substringAfter(":")?.map { (it.code - key).toChar() }?.joinToString("")
 
-    override fun destroy() {
-        isDestroyed = true
+    override fun keepOnly(alias: String?) {
+        aliases.retainAll { it == alias }
     }
 }
 

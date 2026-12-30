@@ -46,7 +46,7 @@ internal class OverwrittenFile(
     override fun read(): ByteArray? = slots.takeIf { it.file.exists() }?.read() ?: replaced.takeIf { it.exists() }?.read()
 
     override fun write(content: ByteArray): Boolean {
-        val isWritten = storage.tryToWrite { slots.write(content) }
+        val isWritten = storage.tryToWrite(slots.totalBytes) { slots.write(content) }
         if (isWritten) replaced.delete()
         return isWritten
     }

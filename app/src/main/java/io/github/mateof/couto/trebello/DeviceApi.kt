@@ -49,7 +49,7 @@ class DeviceApi(private val elapsedMillis: () -> Long) {
     fun batch(servers: List<ServerAddress>, token: String, body: JSONObject): Reply =
         sendToFirst(servers, Request("POST", "batch", token, body))
 
-    fun unpair(servers: List<ServerAddress>, token: String): Reply = sendToFirst(servers, Request("DELETE", "me", token))
+    fun unpair(servers: List<ServerAddress>, token: String): Reply = sendToFirst(servers, Request("DELETE", "me", token, JSONObject()))
 
     private fun sendToFirst(servers: List<ServerAddress>, request: Request): Reply {
         servers.dropLast(1).forEach { server ->

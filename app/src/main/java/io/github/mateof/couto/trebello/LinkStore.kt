@@ -6,6 +6,8 @@ import io.github.mateof.couto.data.getOrNull
 import io.github.mateof.couto.data.valueOrNull
 import io.github.mateof.couto.security.SecretBox
 import io.github.mateof.couto.security.UnlockKey
+import java.security.GeneralSecurityException
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +18,7 @@ data class Link(
     val lan: ServerAddress?,
     val deviceId: String,
     val appName: String,
+    val keyAlias: String,
     val sealedToken: String?,
     val sealedUnlockKey: String? = null,
     val isUnlockKeySent: Boolean = false,
@@ -33,14 +36,21 @@ data class Link(
 }
 
 class LinkStore(storage: Storage, private val box: SecretBox) {
-    private val file = storage.file("link.json", Format(Link::toJson, JSONObject::toLink, listOf(::withoutUnlockKey)), hasBackup = true)
+    private val file = storage.file("link.json", Format(Link::toJson, JSONObject::toLink, listOf(::withoutUnlockKey, ::withSharedKeyAlias)), hasBackup = true)
     private val current = MutableStateFlow(file.read().valueOrNull())
 
     val link: StateFlow<Link?> = current.asStateFlow()
 
-    fun token(link: Link): String? = link.sealedToken?.let(box::open)
+    @Volatile
+    var generation = 0
+        private set
 
-    fun unlockKey(): UnlockKey? = current.value?.takeUnless { it.isRevoked }?.sealedUnlockKey?.let(box::open)?.let(UnlockKey::fromHex)
+    fun token(link: Link): String? = link.sealedToken?.let { box.open(link.keyAlias, it) }
+
+    fun unlockKey(): UnlockKey? {
+        val link = current.value?.takeUnless { it.isRevoked } ?: return null
+        return link.sealedUnlockKey?.let { box.open(link.keyAlias, it) }?.let(UnlockKey::fromHex)
+    }
 
     @Synchronized
     fun createUnlockKeyIfMissing(link: Link) {
@@ -53,9 +63,26 @@ class LinkStore(storage: Storage, private val box: SecretBox) {
     }
 
     @Synchronized
-    fun create(server: ServerAddress, lan: ServerAddress?, deviceId: String, appName: String, token: String) {
-        box.destroy()
-        save(Link(server, lan, deviceId, appName, box.seal(token)).withNewUnlockKey())
+    fun create(
+        startedIn: Int,
+        server: ServerAddress,
+        lan: ServerAddress?,
+        deviceId: String,
+        appName: String,
+        token: String,
+        onCreated: () -> Unit,
+    ): Boolean {
+        if (generation != startedIn) return false
+        val alias = "trebello-${UUID.randomUUID()}"
+        val link = try {
+            Link(server, lan, deviceId, appName, alias, box.seal(alias, token)).withNewUnlockKey()
+        } catch (error: GeneralSecurityException) {
+            box.keepOnly(current.value?.keyAlias)
+            throw error
+        }
+        if (save(link)) box.keepOnly(alias)
+        onCreated()
+        return true
     }
 
     @Synchronized
@@ -70,14 +97,15 @@ class LinkStore(storage: Storage, private val box: SecretBox) {
 
     @Synchronized
     fun revoke(link: Link) {
-        whileCurrent(link, { it.copy(sealedToken = null, sealedUnlockKey = null, isUnlockKeySent = false) }, box::destroy)
+        whileCurrent(link, { it.copy(sealedToken = null, sealedUnlockKey = null, isUnlockKeySent = false) }) { box.keepOnly(null) }
     }
 
     @Synchronized
     fun clear() {
+        generation++
         current.value = null
         file.delete()
-        box.destroy()
+        box.keepOnly(null)
     }
 
     @Synchronized
@@ -89,11 +117,11 @@ class LinkStore(storage: Storage, private val box: SecretBox) {
 
     private fun Link?.isSamePairingAs(other: Link) = this?.sealedToken == other.sealedToken
 
-    private fun Link.withNewUnlockKey() = copy(sealedUnlockKey = box.seal(UnlockKey.generate().toHex()), isUnlockKeySent = false)
+    private fun Link.withNewUnlockKey() = copy(sealedUnlockKey = box.seal(keyAlias, UnlockKey.generate().toHex()), isUnlockKeySent = false)
 
-    private fun save(link: Link) {
+    private fun save(link: Link): Boolean {
         current.value = link
-        file.save(link)
+        return file.save(link)
     }
 }
 
@@ -105,6 +133,7 @@ private fun Link.toJson() = JSONObject()
     .put("lan", lan?.origin)
     .put("deviceId", deviceId)
     .put("appName", appName)
+    .put("keyAlias", keyAlias)
     .put("token", sealedToken)
     .put("unlockKey", sealedUnlockKey)
     .put("isUnlockKeySent", isUnlockKeySent)
@@ -114,9 +143,12 @@ private fun JSONObject.toLink() = Link(
     lan = lanAddress(getOrNull("lan", JSONObject::getString)),
     deviceId = getString("deviceId"),
     appName = getString("appName"),
+    keyAlias = getString("keyAlias"),
     sealedToken = getOrNull("token", JSONObject::getString),
     sealedUnlockKey = getOrNull("unlockKey", JSONObject::getString),
     isUnlockKeySent = getBoolean("isUnlockKeySent"),
 )
 
 private fun withoutUnlockKey(link: JSONObject): JSONObject = link.put("isUnlockKeySent", false)
+
+private fun withSharedKeyAlias(link: JSONObject): JSONObject = link.put("keyAlias", "trebello")

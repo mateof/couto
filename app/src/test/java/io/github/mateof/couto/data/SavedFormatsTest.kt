@@ -16,6 +16,7 @@ import io.github.mateof.couto.trebello.TestBox
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,6 +86,17 @@ class SavedFormatsTest {
     }
 
     @Test
+    fun `a phone linked with c4d6782 keeps its keys and its codes and the next link has its own key`() {
+        val test = installed("c4d6782")
+
+        val link = checkNotNull(LinkStore(test.open(), TestBox()).link.value)
+
+        assertEquals("trebello", link.keyAlias)
+        assertTrue(link.hasUnlockCodes)
+        assertEquals("trebello", LinkStore(installed("6442a69").open(), TestBox()).link.value?.keyAlias)
+    }
+
+    @Test
     fun `the notices of 6442a69 are kept and an opening with a code is added to them`() {
         val test = installed("6442a69")
 
@@ -94,6 +106,23 @@ class SavedFormatsTest {
             listOf(NoticeType.APP_NOT_BLOCKED, NoticeType.OPENED_WITH_PIN, NoticeType.OPENED_WITH_CODE),
             NoticeLog(test.open()) { Instant.EPOCH }.notices.value.map { it.type },
         )
+    }
+
+    @Test
+    fun `a Couto that does not know the openings with a code does not write over them`() {
+        val test = installed("6442a69")
+        NoticeLog(test.open()) { Instant.EPOCH }.addOpening(Opening(LiftedReason.ORDER, UnlockChoice.UntilLockedAgain), isWithCode = true)
+        val saved = NoticeLog(test.open()) { Instant.EPOCH }.notices.value
+        val older = test.open().overwrittenFile(
+            name = "notices.json",
+            format = Format<JSONObject>({ it }, { json -> json.takeUnless { "abierto_codigo" in it.toString() } ?: throw NoSuchElementException() }),
+            slotBytes = 128 * 1024,
+        )
+
+        older.read()
+        older.save(JSONObject().put("notices", JSONArray()))
+
+        assertEquals(saved, NoticeLog(test.open()) { Instant.EPOCH }.notices.value)
     }
 
     @Test

@@ -187,6 +187,57 @@ class TrebelloTest {
     }
 
     @Test
+    fun `a Keystore that fails when linking again leaves the previous link working`() {
+        pair()
+        val previous = trebello.link.value
+        val aliases = box.aliases.toSet()
+        box.isBroken = true
+        server.answer(paired)
+
+        assertEquals(PairResult.NOT_SAVED, runBlocking { trebello.pair(server.address, "ABCDEFGHJK") })
+
+        assertEquals(previous, trebello.link.value)
+        assertEquals(aliases, box.aliases)
+        box.isBroken = false
+        trebello = open()
+        sync(state("later"))
+        assertEquals(setOf("later"), apps)
+        assertNull(trebello.status.value.problem)
+    }
+
+    @Test
+    fun `linking again deletes the previous key only once the new link is in the disk`() {
+        pair()
+        val first = box.aliases.single()
+        storage.disk.isReadOnly = true
+        pair()
+        assertTrue(first in box.aliases)
+        storage.disk.isReadOnly = false
+        pair()
+
+        assertEquals(setOf(checkNotNull(trebello.link.value).keyAlias), box.aliases)
+        assertFalse(first in box.aliases)
+    }
+
+    @Test
+    fun `an answer to the code that arrives after forgetting everything saves nothing and gives the token back`() {
+        server.beforeAnswering = { trebello.forget() }
+        server.answer(paired, Answer(204))
+
+        assertEquals(PairResult.NOT_SAVED, runBlocking { trebello.pair(server.address, "ABCDEFGHJK") })
+
+        assertNull(trebello.link.value)
+        assertTrue(box.isDestroyed)
+        assertEquals(setOf("old"), apps)
+        assertTrue(listOf(storage.main, storage.backup).none { File(it, "link.json").exists() })
+        waitUntil { server.received.size == 2 }
+        assertEquals("DELETE /api/devices/v1/me HTTP/1.1", server.received.last().line)
+        assertEquals("Bearer $TOKEN", server.received.last().headers["authorization"])
+        server.beforeAnswering = {}
+        assertEquals(PairResult.LINKED, pair())
+    }
+
+    @Test
     fun `every failure of the code has its own result and links nothing`() = runBlocking {
         val results = listOf(
             Answer(400, """{"error":"invalid_code"}"""), Answer(429, """{"error":"rate_limited"}"""), Answer(403, """{"error":"blocked"}"""),

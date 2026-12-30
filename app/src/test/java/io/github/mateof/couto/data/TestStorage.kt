@@ -11,6 +11,7 @@ class TestDisk : Disk {
     var isReadOnly = false
     var cutAfterBytes: Int? = null
     var isCutAfterReplacing = false
+    var room: () -> Long = { Long.MAX_VALUE }
 
     override fun write(file: File, content: ByteArray) {
         if (isReadOnly) throw IOException("Read-only file system")
@@ -18,6 +19,7 @@ class TestDisk : Disk {
             file.writeBytes(content.copyOf(content.size / 2))
             throw IOException("No space left on device")
         }
+        if (content.size > room()) throw IOException("No space left on device")
         file.writeBytes(content)
     }
 
@@ -32,7 +34,7 @@ class TestDisk : Disk {
         if (cutAfterBytes != null) throw IOException("The phone was turned off")
     }
 
-    override fun freeBytes(directory: File): Long = if (isFull) 0 else Long.MAX_VALUE
+    override fun freeBytes(directory: File): Long = if (isFull) 0 else room()
 }
 
 class TestStorage {
@@ -41,6 +43,13 @@ class TestStorage {
     val disk = TestDisk()
 
     fun open() = Storage(main, backup, disk)
+
+    fun fillDisk() {
+        val total = usedBytes()
+        disk.room = { total - usedBytes() }
+    }
+
+    private fun usedBytes() = listOf(main, backup).flatMap { it.walk().filter(File::isFile) }.sumOf { it.length() }
 
     fun install(format: String, vararg names: String) = names.forEach { name ->
         val content = checkNotNull(javaClass.getResource("/formats/$format/$name")).readBytes()

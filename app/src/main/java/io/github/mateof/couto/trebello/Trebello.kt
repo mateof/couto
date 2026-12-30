@@ -12,11 +12,13 @@ import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -127,8 +129,9 @@ class Trebello(
     }
 
     suspend fun pair(server: ServerAddress, code: String): PairResult = withContext(Dispatchers.IO) {
+        val startedIn = links.generation
         when (val reply = api.pair(server, code, phone.describe())) {
-            is Reply.Success -> finishPairing(server, reply)
+            is Reply.Success -> finishPairing(startedIn, server, reply)
             is Reply.Refused -> when {
                 reply.error == "invalid_code" -> PairResult.WRONG_CODE
                 reply.status == TOO_MANY_REQUESTS -> PairResult.TOO_MANY_ATTEMPTS
@@ -173,23 +176,28 @@ class Trebello(
         }
     }
 
-    private suspend fun finishPairing(server: ServerAddress, reply: Reply.Success): PairResult {
+    private suspend fun finishPairing(startedIn: Int, server: ServerAddress, reply: Reply.Success): PairResult {
         val body = reply.body ?: return PairResult.UNEXPECTED_ANSWER
-        val token: String
         try {
-            token = body.text("token")
-            turn.withLock {
+            val token = body.text("token")
+            val isCreated = turn.withLock {
                 val previous = link.value
                 links.create(
+                    startedIn = startedIn,
                     server = server,
                     lan = lanAddress(body.textOrNull("lanUrl")),
                     deviceId = body.section("device").text("id"),
                     appName = body.section("app").text("name"),
                     token = token,
-                )
-                if (previous == null || link.value?.isSamePhoneAs(previous) != true) forgetReported() else reports.startAgain()
-                etag = null
-                current.value = SyncStatus()
+                ) {
+                    if (previous == null || link.value?.isSamePhoneAs(previous) != true) forgetReported() else reports.startAgain()
+                    etag = null
+                    current.value = SyncStatus()
+                }
+            }
+            if (!isCreated) {
+                CoroutineScope(Dispatchers.IO).launch { api.unpair(listOf(server), token) }
+                return PairResult.NOT_SAVED
             }
         } catch (_: Misunderstood) {
             return PairResult.UNEXPECTED_ANSWER

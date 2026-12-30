@@ -1,7 +1,20 @@
 package io.github.mateof.couto.trebello
 
+import io.github.mateof.couto.apps.InstalledApp
+import io.github.mateof.couto.data.Notice
+import io.github.mateof.couto.data.NoticeType
+import io.github.mateof.couto.data.Opening
+import io.github.mateof.couto.data.StateStore
 import io.github.mateof.couto.data.TestStorage
+import io.github.mateof.couto.engine.DailyUsage
+import io.github.mateof.couto.engine.LiftedReason
+import io.github.mateof.couto.engine.LockOrder
+import io.github.mateof.couto.engine.UnlockChoice
+import java.io.File
 import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -108,6 +121,49 @@ class OutboxTest {
 
         val kept = open().waiting.groupBy { it.collection }.mapValues { (_, items) -> items.size to items.last().key }
         assertEquals(mapOf(NOTICES to (500 to "n699"), USAGE to (30 to "u59"), REQUESTS to (50 to "r79")), kept)
+    }
+
+    private fun fillWithRealData() {
+        val app = { it: Int -> "org.example.a.rather.long.package.name.number$it" }
+        val usage = DailyUsage(LocalDate.of(2026, 3, 1), Duration.ofHours(9), List(150) { app(it) to Duration.ofSeconds(9_999) }.toMap())
+        outbox.put(INVENTORY, LATEST, JSONObject().put("apps", inventoryData(List(900) { InstalledApp(app(it), "Name $it", false, false, false, SERVER_TIME) })))
+        repeat(30) { usage.copy(day = usage.day.plusDays(it.toLong())).let { day -> outbox.put(USAGE, day.day.toString(), usageData(day)) } }
+        repeat(50) { outbox.put(REQUESTS, UUID.randomUUID().toString(), requestData(app(it), "Name $it", 30, Instant.ofEpochMilli(SERVER_TIME))) }
+        repeat(500) {
+            val opening = Opening(LiftedReason.ORDER, UnlockChoice.For(Duration.ofMinutes(15)))
+            outbox.put(NOTICES, UUID.randomUUID().toString(), checkNotNull(noticeData(Notice("n", NoticeType.OPENED_WITH_CODE, Instant.ofEpochMilli(SERVER_TIME), app(it), opening)) { name -> name }))
+        }
+    }
+
+    @Test
+    fun `with a full disk the queue is created with room for everything and rules can still be saved`() {
+        test.open().saveUnsaved()
+        test.fillDisk()
+        outbox = open()
+
+        fillWithRealData()
+
+        assertEquals(581, open().waiting.size)
+        assertEquals(outbox.waiting, open().waiting)
+        val store = StateStore(test.open()) { true }
+        store.update { it.copy(isSetUp = true, lock = LockOrder("one")) }
+        assertEquals(LockOrder("one"), StateStore(test.open()) { false }.state.value.lock)
+    }
+
+    @Test
+    fun `a reserve too small for the queue is kept for the rules and grows when there is room`() {
+        val reserve = File(test.main, "reserve").apply { writeBytes(ByteArray(512 * 1024)) }
+        test.fillDisk()
+        put(NOTICES, "one")
+
+        assertEquals(512 * 1024L, reserve.length())
+        StateStore(test.open()) { true }.update { it.copy(isSetUp = true, lock = LockOrder("one")) }
+        assertEquals(LockOrder("one"), StateStore(test.open()) { false }.state.value.lock)
+
+        test.disk.room = { Long.MAX_VALUE }
+        reserve.writeBytes(ByteArray(512 * 1024))
+        test.open().saveUnsaved()
+        assertTrue(reserve.length() > 1024 * 1024)
     }
 
     @Test

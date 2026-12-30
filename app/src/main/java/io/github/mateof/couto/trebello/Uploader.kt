@@ -58,16 +58,18 @@ class Uploader(
         if (results?.size != batch.size) return Failure(SyncProblem.UNEXPECTED_ANSWER)
         val sent = mutableListOf<Outgoing>()
         val refused = mutableMapOf<Outgoing, String>()
+        var isRevoked = false
         batch.zip(results).forEach { (outgoing, result) ->
             val error = result?.opt("error") as? String
             when {
                 result?.opt("ok") == true -> sent += outgoing
-                error == "device_revoked" -> links.revoke(link)
+                error == "device_revoked" -> isRevoked = true
                 error != null && (result.opt("status") == BAD_REQUEST || result.opt("status") == FORBIDDEN) -> refused[outgoing] = error
                 else -> outbox.pause(outgoing.collection, askedWait(result) ?: usualPause)
             }
         }
         finish(link, sent, refused)
+        if (isRevoked) links.revoke(link)
         return null
     }
 
@@ -75,6 +77,10 @@ class Uploader(
         (result?.optJSONObject("details")?.opt("retryAfterSeconds") as? Number)?.toLong()?.let(Duration::ofSeconds)
 
     private fun finish(link: Link, sent: List<Outgoing>, refused: Map<Outgoing, String>) {
+        links.whileCurrent(link, { it }) { record(link, sent, refused) }
+    }
+
+    private fun record(link: Link, sent: List<Outgoing>, refused: Map<Outgoing, String>) {
         outbox.settle(sent, refused)
         if (sent.any { it.collection == KEYS }) links.unlockKeySent(link)
         if (refused.keys.any { it.collection == KEYS }) outbox.pause(KEYS, Duration.ofHours(1))

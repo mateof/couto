@@ -123,7 +123,7 @@ class SendingTest {
     fun `a phone linked before the codes existed creates its key and sends it when it starts`() {
         pair()
         val file = File(storage.main, "link.json")
-        val old = JSONObject(file.readText()).put("version", 1).apply { listOf("unlockKey", "isUnlockKeySent").forEach(::remove) }
+        val old = JSONObject(file.readText()).put("version", 1).put("token", box.seal("trebello", TOKEN)).apply { listOf("keyAlias", "unlockKey", "isUnlockKeySent").forEach(::remove) }
         listOf(storage.main, storage.backup).forEach { File(it, "link.json").writeText(old.toString()) }
         open()
         assertNull(trebello.unlockKey())
@@ -303,6 +303,34 @@ class SendingTest {
         pair()
 
         assertEquals(1, sent(NOTICES).size)
+    }
+
+    @Test
+    fun `an answer that arrives after forgetting the link does not write the queue again`() {
+        listOf(answerEach { null }, refusing(NOTICES, 403, "forbidden")).forEach { answer ->
+            pair()
+            notice("n1")
+            server.answerBatch = { batch ->
+                trebello.forget()
+                answer(batch)
+            }
+            sync()
+
+            assertEquals(emptyList<String>(), storage.main.list()!!.filter { "outbox" in it || "link" in it })
+            assertNull(trebello.link.value)
+            server.answerBatch = answerEach { null }
+        }
+    }
+
+    @Test
+    fun `what was accepted before being revoked is not sent again`() {
+        pair()
+        server.answerBatch = refusing(NOTICES, 401, "device_revoked")
+        trebello.askForTime(null, 15)
+        notice("n1")
+        sync()
+
+        assertEquals(listOf("n1"), outbox.waiting.map { it.key })
     }
 
     @Test

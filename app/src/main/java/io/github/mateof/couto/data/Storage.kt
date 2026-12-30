@@ -63,9 +63,10 @@ class Storage(
         newer.value = true
     }
 
-    internal fun tryToReplace(file: File, content: ByteArray): Boolean = tryToWrite { disk.replace(file, content) }
+    internal fun tryToReplace(file: File, content: ByteArray): Boolean = tryToWrite(content.size) { disk.replace(file, content) }
 
-    internal fun tryToWrite(write: () -> Unit): Boolean = tryOnce(write) || (reserve.delete() && tryOnce(write))
+    internal fun tryToWrite(bytes: Int, write: () -> Unit): Boolean =
+        tryOnce(write) || (reserve.length() >= bytes && reserve.delete() && tryOnce(write))
 
     internal fun updateUnsaved() {
         unsaved.value = knownFiles().any { it.hasUnsavedChanges }
@@ -85,12 +86,12 @@ class Storage(
     }
 
     private fun restoreReserve() {
-        if (reserve.exists() || disk.freeBytes(directory) < FREE_BYTES_TO_RESERVE) return
+        if (reserve.length() >= RESERVED_BYTES || disk.freeBytes(directory) < FREE_BYTES_TO_RESERVE) return
         tryOnce { disk.replace(reserve, ByteArray(RESERVED_BYTES) { it.toByte() }) }
     }
 
     private companion object {
-        const val RESERVED_BYTES = 512 * 1024
+        const val RESERVED_BYTES = 1536 * 1024
         const val FREE_BYTES_TO_RESERVE = 16L * 1024 * 1024
     }
 }

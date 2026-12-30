@@ -86,6 +86,7 @@ Con el móvil vinculado y un límite diario, quien lo usa puede tocar «Pedir m�
 | «Los datos son de una versión más nueva de Couto» | Instala la última versión. Hasta entonces, los cambios se pierden al reiniciar |
 | «La liberación se cortó» | Couto sigue activo. Vuelve a liberar el móvil |
 | «Couto no ha podido leer sus reglas» | Desbloquea con el PIN y vuelve a crear los límites y los horarios. Si está vinculado, se recuperan de Trebello al conectar |
+| El móvil sigue bloqueado después de desbloquearlo en Trebello | Un reloj muy atrasado en el equipo donde usas Trebello puede retrasar el desbloqueo. Corrige la hora y vuelve a intentarlo |
 | «No se puede sincronizar» | Comprueba la conexión. Las últimas reglas siguen activas y Couto lo reintenta solo |
 | «Trebello ha desvinculado este móvil» | Las reglas y el bloqueo siguen. Vuelve a vincularlo con un código nuevo, desvincúlalo o libéralo |
 | «Trebello no ha aceptado … datos de este móvil» | Los límites siguen funcionando. Actualiza la app Couto de Trebello y la del móvil |
@@ -97,6 +98,7 @@ Con el móvil vinculado y un límite diario, quien lo usa puede tocar «Pedir m�
 
 1. Abre Couto, entra en «Para padres» y toca «Liberar este móvil». Reactiva las aplicaciones, quita las restricciones, borra los datos de Couto y deja de ser administrador.
 2. Desinstala Couto como cualquier otra aplicación.
+3. Si estaba vinculado, desvincúlalo también en la app Couto de Trebello. Liberar borra la clave de acceso del móvil, pero no avisa a Trebello, y el dispositivo sigue apareciendo allí.
 
 Si alguna aplicación no se reactiva, Couto se detiene antes de quitar nada, conserva el PIN y las reglas y muestra cuáles faltan. Toca «Reintentar».
 

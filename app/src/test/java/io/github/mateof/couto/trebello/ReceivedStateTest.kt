@@ -180,6 +180,34 @@ class ReceivedStateTest {
     }
 
     @Test
+    fun `a list where no rule is understood keeps the ones the phone had`() {
+        val unknown = record("r1", """{"tipo":"app","paquete":"x","acceso":"quizas"}""")
+        val withoutVersion = """{"id":"r2","updatedAt":1,"data":{"tipo":"app","paquete":"x","acceso":"bloqueada"}}"""
+
+        listOf(listOf("null"), listOf("1"), listOf("{}"), listOf(unknown), listOf(withoutVersion), listOf("null", "1", "{}", unknown, withoutVersion)).forEach {
+            val received = read(body(it))
+
+            assertEquals("$it", rules, before.receiving(received, now, emptySet()).rules)
+            assertEquals("$it", true, "reglas" in received.problems)
+        }
+    }
+
+    @Test
+    fun `among rules that are not understood the good ones apply`() {
+        val good = record("r1", """{"tipo":"app","paquete":"good","acceso":"bloqueada"}""")
+
+        assertEquals(mapOf("good" to AppAccess.BLOCKED), before.receiving(read(body(listOf("null", "1", "{}", good))), now, emptySet()).rules.apps)
+    }
+
+    @Test
+    fun `web and inactive rules are understood although they apply nothing`() {
+        val inactive = record("r1", """{"tipo":"app","paquete":"game","acceso":"bloqueada","activa":false}""")
+        val web = record("r2", """{"tipo":"web","web":{"modo":"lista"}}""")
+
+        listOf(inactive, web).forEach { assertEquals(RuleSet(), before.receiving(read(body(listOf(it, "null"))), now, emptySet()).rules) }
+    }
+
+    @Test
     fun `without collections there is no state`() {
         assertNull(readState(JSONObject("{}"), "d1"))
         assertNull(readState(JSONObject("""{"collections":[]}"""), "d1"))

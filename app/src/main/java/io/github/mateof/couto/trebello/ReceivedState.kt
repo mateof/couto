@@ -107,7 +107,12 @@ private class StateReader(
             problems += RULES
             return null
         }
-        val received = items.mapNotNull { understand(RULES, it) { item -> item.toReceivedRule(deviceId) } }
+        var understood = 0
+        val received = items.mapNotNull { understand(RULES, it) { item -> item.toReceivedRule(deviceId).also { understood++ } } }
+        if (understood == 0 && collections.getJSONArray(RULES).length() > 0) {
+            problems += RULES
+            return null
+        }
         return ReceivedRules(combineRules(received), received.associate { it.id to it.version })
     }
 

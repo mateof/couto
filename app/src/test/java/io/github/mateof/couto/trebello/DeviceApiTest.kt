@@ -79,6 +79,14 @@ class DeviceApiTest {
     }
 
     @Test
+    fun `an answer of more than 4 MiB is not read`() {
+        fun answerOf(bytes: Int) = Answer(200, """{"a":"${"x".repeat(bytes - 8)}"}""")
+
+        assertTrue(state(answerOf(4 * 1024 * 1024)) is Reply.Success)
+        assertEquals(Reply.Unexpected(200, null), state(answerOf(4 * 1024 * 1024 + 1)))
+    }
+
+    @Test
     fun `an answer cut in half is not taken for a complete one`() {
         assertFalse(state(Answer(200, "{\"a\":", announcedBytes = 500)) is Reply.Success)
     }
@@ -120,10 +128,13 @@ class DeviceApiTest {
     }
 
     @Test
-    fun `leaving tells the server`() {
+    fun `leaving tells the server and sends JSON because Android would announce a form that Trebello refuses`() {
         server.answer(Answer(204))
 
         assertNull((api.unpair(listOf(server.address), "tbd_app.secret") as Reply.Success).body)
-        assertEquals("DELETE /api/devices/v1/me HTTP/1.1", server.received.single().line)
+        val request = server.received.single()
+        assertEquals("DELETE /api/devices/v1/me HTTP/1.1", request.line)
+        assertEquals("application/json", request.headers["content-type"])
+        assertEquals("{}", request.body)
     }
 }
