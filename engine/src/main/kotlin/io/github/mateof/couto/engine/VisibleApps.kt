@@ -11,11 +11,11 @@ data class VisibleApps(
     val packages: Set<String>
         get() = (resumed + paused).map { it.app }.toSet()
 
-    fun after(app: String, name: String, change: ActivityChange, homeApps: Set<String>): VisibleApps {
+    fun after(app: String, name: String, change: ActivityChange, homes: Set<VisibleActivity>): VisibleApps {
         val activity = VisibleActivity(app, name)
         return when (change) {
             ActivityChange.RESUMED -> {
-                val stillResumed = if (app in homeApps) emptySet() else resumed
+                val stillResumed = if (activity in homes) emptySet() else resumed
                 VisibleApps(stillResumed + activity, paused - activity)
             }
             ActivityChange.PAUSED -> VisibleApps(resumed - activity, paused + activity)

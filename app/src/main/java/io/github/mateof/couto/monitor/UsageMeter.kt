@@ -6,6 +6,7 @@ import io.github.mateof.couto.data.valueOrNull
 import io.github.mateof.couto.engine.DailyUsage
 import io.github.mateof.couto.engine.ExtraTime
 import io.github.mateof.couto.engine.RuleSet
+import io.github.mateof.couto.engine.VisibleActivity
 import io.github.mateof.couto.engine.VisibleApps
 import io.github.mateof.couto.engine.accountUsage
 import java.time.Instant
@@ -27,12 +28,12 @@ class UsageMeter(
     val hasAccess: Boolean
         get() = log.hasAccess
 
-    fun measure(rules: RuleSet, extra: ExtraTime?, essential: Set<String>, launchers: Set<String>): Measurement {
+    fun measure(rules: RuleSet, extra: ExtraTime?, essential: Set<String>, homes: Set<VisibleActivity>): Measurement {
         val wallNow = clock.wallMillis
         val previous = (record ?: load(wallNow)).notAfter(wallNow)
         record = previous
         if (!log.hasAccess) return previous.unmeasured(wallNow)
-        val measuring = Measuring(previous, rules, extra, essential, launchers, clock.offsetMillis)
+        val measuring = Measuring(previous, rules, extra, essential, homes, clock.offsetMillis)
         val events = log.between(previous.lastEventMillis + 1, wallNow)
         val bootedAt = if (previous.bootCount == clock.bootCount) previous.lastEventMillis else wallNow - clock.elapsedMillis
         events.filter { it.wallMillis < bootedAt }.forEach(measuring::register)
@@ -93,14 +94,14 @@ private class Measuring(
     private val rules: RuleSet,
     private val extra: ExtraTime?,
     private val essential: Set<String>,
-    private val launchers: Set<String>,
+    private val homes: Set<VisibleActivity>,
     private val offsetMillis: Long,
 ) {
     fun register(event: UsageEvent) {
         advance(event.wallMillis)
         record = when (event) {
             is UsageEvent.Activity ->
-                record.copy(visible = record.visible.after(event.app, event.name, event.change, launchers))
+                record.copy(visible = record.visible.after(event.app, event.name, event.change, homes))
             is UsageEvent.Screen -> record.copy(isScreenOn = event.isOn)
             is UsageEvent.Power -> record.copy(visible = VisibleApps(), isScreenOn = true)
         }.copy(lastEventMillis = event.wallMillis)

@@ -131,7 +131,7 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
 
     private fun measure(state: LocalState): Measurement {
         var measured = meter.withoutLog()
-        attempt { measured = meter.measure(state.rules, state.extra, catalog.essential, catalog.launchers) }
+        attempt { measured = meter.measure(state.rules, state.extra, catalog.essential, catalog.homes()) }
         return measured
     }
 

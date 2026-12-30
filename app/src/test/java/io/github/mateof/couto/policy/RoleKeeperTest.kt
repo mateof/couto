@@ -77,6 +77,36 @@ class RoleKeeperTest {
     }
 
     @Test
+    fun `a change that Android accepts and does not apply is reported and tried again after the same wait`() {
+        keyboard.isIgnored = true
+        assertEquals(emptySet<String>(), keeper.moveAwayFrom(all, isScreenLocked = false))
+
+        elapsed += 5_000
+        repeat(3) { assertEquals(setOf("other keyboard"), keeper.moveAwayFrom(all, isScreenLocked = false)) }
+        assertEquals(1, keyboard.requests)
+        assertEquals(1, failures.size)
+
+        elapsed += 10 * 60 * 1000
+        keeper.moveAwayFrom(all, isScreenLocked = false)
+        assertEquals(2, keyboard.requests)
+    }
+
+    @Test
+    fun `a change that Android applies a moment later is not a failure nor asked twice`() {
+        keyboard.isIgnored = true
+        keeper.moveAwayFrom(all, isScreenLocked = false)
+        elapsed += 1_000
+        assertEquals(emptySet<String>(), keeper.moveAwayFrom(all, isScreenLocked = false))
+
+        keyboard.active = "system keyboard"
+        elapsed += 60_000
+
+        assertEquals(emptySet<String>(), keeper.moveAwayFrom(all, isScreenLocked = false))
+        assertEquals(1, keyboard.requests)
+        assertEquals(emptyList<Throwable>(), failures)
+    }
+
+    @Test
     fun `with the screen locked the launcher is not forced`() {
         keeper.moveAwayFrom(all, isScreenLocked = true)
 
@@ -97,6 +127,8 @@ private class TestRole(private val name: String) : SystemRole {
     var active = "other $name"
     var failure: RuntimeException? = null
     var isUnreadable = false
+    var isIgnored = false
+    var requests = 0
 
     override fun holders(): RoleHolders {
         check(!isUnreadable)
@@ -104,8 +136,9 @@ private class TestRole(private val name: String) : SystemRole {
     }
 
     override fun giveTo(app: String) {
+        requests++
         failure?.let { throw it }
-        active = app
+        if (!isIgnored) active = app
     }
 }
 

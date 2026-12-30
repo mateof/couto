@@ -10,6 +10,7 @@ class TestDisk : Disk {
     var fullFrom = ""
     var isReadOnly = false
     var cutAfterBytes: Int? = null
+    var isCutAfterReplacing = false
 
     override fun write(file: File, content: ByteArray) {
         if (isReadOnly) throw IOException("Read-only file system")
@@ -22,6 +23,7 @@ class TestDisk : Disk {
 
     override fun overwrite(file: File, position: Long, content: ByteArray) {
         if (isReadOnly) throw IOException("Read-only file system")
+        if (isCutAfterReplacing) throw IOException("The phone was turned off")
         val written = cutAfterBytes?.let(content::copyOf) ?: content
         RandomAccessFile(file, "rw").use {
             it.seek(position)

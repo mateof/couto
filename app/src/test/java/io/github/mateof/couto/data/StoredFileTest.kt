@@ -1,6 +1,13 @@
 package io.github.mateof.couto.data
 
+import io.github.mateof.couto.engine.DailyUsage
+import io.github.mateof.couto.engine.VisibleApps
+import io.github.mateof.couto.security.BootTime
+import io.github.mateof.couto.security.PinVault
 import java.io.File
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,6 +129,20 @@ class StoredFileTest {
 
         storage.saveUnsaved()
         assertTrue(reserve.exists())
+    }
+
+    @Test
+    fun `clearing deletes the PIN and every file not opened yet and leaves the files of others`() {
+        val vault = PinVault(test.open(), { BootTime(1, Duration.ZERO, Instant.EPOCH) }, {})
+        vault.save("482913", "ABCD-EFGH-JKMN-PQRS")
+        test.open().usageFile().save(UsageRecord(DailyUsage(LocalDate.EPOCH), VisibleApps(), true, 0, 0, 1))
+        test.damage("notices.json.damaged", test.main)
+        test.damage("state.json.new", test.main, test.backup)
+        test.damage("profileInstalled", test.main)
+
+        test.open().clear()
+
+        assertEquals(listOf("profileInstalled"), (test.main.list()!! + test.backup.list()!!).toList())
     }
 
     @Test

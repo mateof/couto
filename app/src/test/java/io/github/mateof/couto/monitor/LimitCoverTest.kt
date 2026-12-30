@@ -35,4 +35,12 @@ class LimitCoverTest {
         assertFalse(isCall("video", isInCall = true))
         assertTrue(isCall("emergency", isInCall = false))
     }
+
+    @Test
+    fun `a dialer that also handles emergencies is a call only while someone is talking`() {
+        fun isCall(isInCall: Boolean) = isCallVisible(setOf("dialer"), setOf("dialer"), setOf("dialer"), isInCall)
+
+        assertFalse(isCall(isInCall = false))
+        assertTrue(isCall(isInCall = true))
+    }
 }

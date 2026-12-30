@@ -24,27 +24,23 @@ class EssentialPackages(private val context: Context) {
         setOfNotNull(context.packageName, WebView.getCurrentWebViewPackage()?.packageName) +
             keyboard.holders().system +
             launcher.holders().system +
-            dialer.holders().system +
-            emergencyDialers() +
+            callApps().essential +
             telephony() +
             systemUi() +
             packageInstallers() +
             packageManager.systemHandlersOf(Intent(ACTION_REQUEST_PERMISSIONS)) +
             packageManager.systemHandlersOf(Intent(Settings.ACTION_SETTINGS))
 
-    fun callPackages(): Set<String> =
-        dialer.holders().run { system + setOfNotNull(active) } + emergencyDialers()
+    fun callPackages(): Set<String> = callApps().allowedWhileLocked
 
-    fun dialers(): Set<String> = dialer.holders().run { system + others }
-
-    fun emergencyDialers(): Set<String> =
-        EmergencyDialer.entryPoints.flatMap(packageManager::systemHandlersOf).toSet() - dialers()
+    fun callApps() = CallApps(
+        dialer = dialer.holders(),
+        emergency = EmergencyDialer.entryPoints.flatMap(packageManager::systemHandlersOf).toSet(),
+    )
 
     fun systemDialogs(): Set<String> =
         packageManager.systemHandlersOf(Intent(ACTION_REQUEST_PERMISSIONS)) +
             packageManager.systemHandlersOf(Intent(Intent.ACTION_CHOOSER))
-
-    fun launchers(): Set<String> = launcher.holders().run { system + others }
 
     private fun telephony(): Set<String> =
         packageManager.getPackagesForUid(Process.PHONE_UID).orEmpty().toSet() +

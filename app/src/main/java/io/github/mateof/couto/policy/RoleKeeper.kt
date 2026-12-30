@@ -3,6 +3,7 @@ package io.github.mateof.couto.policy
 import java.util.concurrent.Executor
 
 private const val RETRY_CHANGE_MILLIS = 10 * 60 * 1000L
+private const val TIME_TO_CHANGE_MILLIS = 4_000L
 
 data class RoleHolders(
     val active: String?,
@@ -84,6 +85,9 @@ class RoleKeeper(
         @Volatile
         private var failedAtMillis: Long? = null
 
+        @Volatile
+        private var acceptedAtMillis: Long? = null
+
         fun moveAwayFrom(blocked: Set<String>): Set<String> {
             val holders = try {
                 role.holders()
@@ -94,10 +98,17 @@ class RoleKeeper(
             val replacement = holders.replacementFor(blocked)
             if (replacement == null) {
                 failedAtMillis = null
+                acceptedAtMillis = null
                 return emptySet()
             }
+            val acceptedAt = acceptedAtMillis
+            if (acceptedAt != null && elapsedMillis() - acceptedAt >= TIME_TO_CHANGE_MILLIS) {
+                acceptedAtMillis = null
+                failedAtMillis = elapsedMillis()
+                onFailure(IllegalStateException("Android accepted $replacement but kept ${holders.active}"))
+            }
             val failedAt = failedAtMillis
-            if (!isChanging && (failedAt == null || elapsedMillis() - failedAt >= RETRY_CHANGE_MILLIS)) {
+            if (!isChanging && acceptedAtMillis == null && (failedAt == null || elapsedMillis() - failedAt >= RETRY_CHANGE_MILLIS)) {
                 isChanging = true
                 executor.execute { change(replacement) }
             }
@@ -107,7 +118,7 @@ class RoleKeeper(
         private fun change(replacement: String) {
             try {
                 role.giveTo(replacement)
-                failedAtMillis = null
+                acceptedAtMillis = elapsedMillis()
             } catch (error: RuntimeException) {
                 failedAtMillis = elapsedMillis()
                 onFailure(error)

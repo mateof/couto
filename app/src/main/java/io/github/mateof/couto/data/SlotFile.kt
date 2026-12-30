@@ -11,8 +11,12 @@ class SlotFile(val file: File, private val slotBytes: Int, private val disk: Dis
     @Throws(IOException::class)
     fun write(content: ByteArray) {
         if (content.size > slotBytes - HEADER_BYTES) throw IOException("${file.name} does not fit in its slot")
-        if (file.length() != (slotBytes * SLOTS).toLong()) disk.replace(file, ByteArray(slotBytes * SLOTS) { FILLER })
-        val current = newest()
+        val current = if (file.exists()) newest() else null
+        if (file.length() != (slotBytes * SLOTS).toLong()) {
+            val first = slot((current?.sequence ?: 0) + 1, content)
+            disk.replace(file, first + ByteArray(slotBytes * SLOTS - first.size) { FILLER })
+            return
+        }
         val target = if (current?.index == 0) 1 else 0
         disk.overwrite(file, target.toLong() * slotBytes, slot((current?.sequence ?: 0) + 1, content))
     }

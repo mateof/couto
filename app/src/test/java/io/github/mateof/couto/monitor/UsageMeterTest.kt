@@ -5,6 +5,7 @@ import io.github.mateof.couto.data.usageFile
 import io.github.mateof.couto.data.valueOrNull
 import io.github.mateof.couto.engine.ActivityChange
 import io.github.mateof.couto.engine.RuleSet
+import io.github.mateof.couto.engine.VisibleActivity
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
@@ -22,7 +23,7 @@ class UsageMeterTest {
 
     private fun UsageMeter.measureAt(seconds: Long): Measurement {
         clock.wallMillis = start + seconds * 1000
-        return measure(RuleSet(), null, setOf("home"), setOf("home"))
+        return measure(RuleSet(), null, setOf("home"), setOf(VisibleActivity("home", "Main")))
     }
 
     private fun opened(app: String, seconds: Long, change: ActivityChange = ActivityChange.RESUMED) {
@@ -169,6 +170,20 @@ class UsageMeterTest {
         meter.save()
 
         assertEquals(Duration.ofSeconds(30), test.open().usageFile().read().valueOrNull()?.usage?.total)
+    }
+
+    @Test
+    fun `Settings or a second launcher beside a game do not stop its time and going home does`() {
+        val meter = meter()
+        meter.measureAt(0)
+        opened("game", 10)
+        opened("settings", 20)
+        opened("second launcher", 30)
+        assertEquals(Duration.ofSeconds(40), meter.measureAt(50).usage.apps["game"])
+
+        opened("home", 60)
+
+        assertEquals(Duration.ofSeconds(50), meter.measureAt(100).usage.apps["game"])
     }
 
     @Test

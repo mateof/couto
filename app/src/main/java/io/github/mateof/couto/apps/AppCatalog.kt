@@ -5,18 +5,17 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
+import io.github.mateof.couto.engine.VisibleActivity
 import io.github.mateof.couto.policy.EssentialPackages
+import io.github.mateof.couto.policy.HomeRole
 
 class AppCatalog(private val context: Context) {
     private val packageManager = context.packageManager
     private val essentialPackages = EssentialPackages(context)
+    private val homeRole = HomeRole(context)
 
     @Volatile
     var essential: Set<String> = emptySet()
-        private set
-
-    @Volatile
-    var launchers: Set<String> = emptySet()
         private set
 
     @Volatile
@@ -32,12 +31,15 @@ class AppCatalog(private val context: Context) {
         private set
 
     fun refresh() {
-        dialers = essentialPackages.dialers()
-        emergencyDialers = essentialPackages.emergencyDialers()
-        launchers = essentialPackages.launchers()
+        essentialPackages.callApps().let {
+            dialers = it.dialers
+            emergencyDialers = it.emergency
+        }
         essential = essentialPackages.resolve()
         controllable = (withIcon() + installedByUser()) - essential
     }
+
+    fun homes(): Set<VisibleActivity> = homeRole.homes()
 
     fun label(app: String): String = try {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(app, 0)).toString()

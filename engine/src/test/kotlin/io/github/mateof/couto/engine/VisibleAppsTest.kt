@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class VisibleAppsTest {
-    private val home = setOf("launcher")
+    private val home = setOf(VisibleActivity("launcher", "h"))
 
     private fun after(vararg changes: Pair<String, ActivityChange>) =
         changes.fold(VisibleApps()) { state, (name, change) ->
@@ -45,5 +45,10 @@ class VisibleAppsTest {
     @Test
     fun `an app that crashed without pausing is forgotten when the launcher appears`() {
         assertEquals(setOf("launcher"), after("game/a" to RESUMED, "launcher/h" to RESUMED).packages)
+    }
+
+    @Test
+    fun `another screen of the launcher app beside a game does not hide it`() {
+        assertEquals(setOf("game", "launcher"), after("game/a" to RESUMED, "launcher/settings" to RESUMED).packages)
     }
 }

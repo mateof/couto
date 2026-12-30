@@ -13,6 +13,7 @@ import android.telecom.TelecomManager
 import android.view.inputmethod.InputMethodInfo
 import android.view.inputmethod.InputMethodManager
 import io.github.mateof.couto.admin.DeviceOwner
+import io.github.mateof.couto.engine.VisibleActivity
 
 class KeyboardRole(private val context: Context) : SystemRole {
     private val owner = DeviceOwner(context)
@@ -68,14 +69,9 @@ class HomeRole(private val context: Context) : LauncherRole {
     private var forced: ComponentName? = null
     private var isForcedKnown = false
 
-    override fun holders(): RoleHolders {
-        val system = systemLaunchers().map { it.activityInfo.packageName }.toSet()
-        return RoleHolders(
-            active = packageManager.resolveActivity(home(), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName,
-            system = system,
-            others = installed() - system - context.packageName,
-        )
-    }
+    override fun holders(): RoleHolders = launchers().holders()
+
+    fun homes(): Set<VisibleActivity> = launchers().homes()
 
     override fun avoid(blocked: Set<String>) {
         val wanted = if (blocked.none(installed()::contains)) null else preferred()
@@ -93,6 +89,17 @@ class HomeRole(private val context: Context) : LauncherRole {
         forced = null
         isForcedKnown = true
     }
+
+    private fun launchers() = Launchers(
+        active = packageManager.resolveActivity(home(), PackageManager.MATCH_DEFAULT_ONLY)?.toHomeActivity(),
+        system = systemLaunchers().map { it.toHomeActivity() },
+        installed = packageManager.queryIntentActivities(home(), 0)
+            .filter { it.activityInfo.packageName != context.packageName }
+            .map { it.toHomeActivity() },
+    )
+
+    private fun ResolveInfo.toHomeActivity() =
+        HomeActivity(VisibleActivity(activityInfo.packageName, activityInfo.targetActivity ?: activityInfo.name), priority)
 
     private fun installed(): Set<String> =
         packageManager.queryIntentActivities(home(), 0).map { it.activityInfo.packageName }.toSet()

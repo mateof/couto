@@ -43,7 +43,7 @@ internal class OverwrittenFile(
 ) : Medium {
     override fun exists(): Boolean = slots.file.exists() || replaced.exists()
 
-    override fun read(): ByteArray? = if (slots.file.exists()) slots.read() else replaced.read()
+    override fun read(): ByteArray? = slots.takeIf { it.file.exists() }?.read() ?: replaced.takeIf { it.exists() }?.read()
 
     override fun write(content: ByteArray): Boolean {
         val isWritten = storage.tryToWrite { slots.write(content) }
@@ -51,7 +51,9 @@ internal class OverwrittenFile(
         return isWritten
     }
 
-    override fun setAside() = if (slots.file.exists()) Unit else replaced.setAside()
+    override fun setAside() {
+        if (replaced.exists()) replaced.setAside()
+    }
 
     override fun delete() {
         slots.file.delete()

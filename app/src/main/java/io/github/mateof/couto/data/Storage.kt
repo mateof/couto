@@ -45,6 +45,10 @@ class Storage(
 
     fun clear() {
         knownFiles().forEach(StoredFile<*>::delete)
+        listOf(directory, backupDirectory)
+            .flatMap { it.listFiles().orEmpty().toList() }
+            .filter { ".json" in it.name }
+            .forEach(File::delete)
         reserve.delete()
         newer.value = false
         updateUnsaved()
