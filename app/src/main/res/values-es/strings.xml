@@ -298,10 +298,37 @@
     <string name="unlink_still_listed">El móvil ya no usa Trebello, pero no se ha podido avisar al servidor. Desvincúlalo también en el panel.</string>
     <string name="panel_rules">Límites, aplicaciones y horarios</string>
     <string name="panel_rules_text">Se cambian en Trebello</string>
-    <string name="visibility_linked">Este móvil está vinculado a %1$s. De ahí recibe los límites y los bloqueos, y solo le envía su modelo y la versión de Couto. Lo demás tus padres solo pueden verlo aquí, con su PIN.</string>
+    <string name="visibility_linked">Este móvil está vinculado a %1$s. Tus padres ven allí lo que hay en esta lista, y también aquí con su PIN.</string>
     <plurals name="connection_misunderstood">
         <item quantity="one">Hay %1$d dato del panel que esta versión de Couto no entiende.</item>
         <item quantity="many">Hay %1$d datos del panel que esta versión de Couto no entiende.</item>
         <item quantity="other">Hay %1$d datos del panel que esta versión de Couto no entiende.</item>
+    </plurals>
+    <string name="visible_state">La batería, la conexión, el modelo, si el móvil está bloqueado y si Couto funciona bien</string>
+    <string name="visible_requests">El tiempo que pides</string>
+    <string name="ask_time">Pedir más tiempo</string>
+    <string name="ask_send">Pedir</string>
+    <string name="request_line">%1$s, %2$s. %3$s</string>
+    <string name="request_pending">Enviada. Aquí verás la respuesta.</string>
+    <string name="request_offline">Sin conexión. Tus límites siguen funcionando y tu petición se enviará al volver.</string>
+    <string name="request_approved">Tienes %1$s más.</string>
+    <string name="request_rejected">Hoy no puede ser.</string>
+    <string name="request_not_accepted">Trebello no ha aceptado la petición.</string>
+    <string name="use_code">Usar un código de un solo uso</string>
+    <string name="use_code_text">Dile este número a tu familia. Trebello le dará un código de 8 cifras para desbloquear el móvil. Funciona sin conexión.</string>
+    <string name="use_code_expired">El número ha cambiado. Pide otro código.</string>
+    <string name="use_code_unreadable">No se puede leer la clave de los códigos. Usa el PIN.</string>
+    <string name="notice_opened_with_code">Abierto con un código de un solo uso. %1$s. %2$s</string>
+    <string name="lock_failed_released">Couto ha fallado varias veces y ha soltado la pantalla de bloqueo</string>
+    <string name="lock_failed_rejected">Android ha rechazado el cambio. Se volverá a intentar</string>
+    <plurals name="use_code_wrong">
+        <item quantity="one">Código incorrecto. Te queda %1$d intento.</item>
+        <item quantity="many">Código incorrecto. Te quedan %1$d intentos.</item>
+        <item quantity="other">Código incorrecto. Te quedan %1$d intentos.</item>
+    </plurals>
+    <plurals name="connection_refusals">
+        <item quantity="one">Trebello no ha aceptado %1$d dato de este móvil.</item>
+        <item quantity="many">Trebello no ha aceptado %1$d datos de este móvil.</item>
+        <item quantity="other">Trebello no ha aceptado %1$d datos de este móvil.</item>
     </plurals>
 </resources>

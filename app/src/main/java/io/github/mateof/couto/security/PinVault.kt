@@ -19,6 +19,8 @@ sealed interface PinResult {
     data class Locked(val remaining: Duration) : PinResult
 }
 
+data class Attempt(val answer: PinResult, val isFailure: Boolean)
+
 enum class CodeResult { CORRECT, WRONG, UNREADABLE }
 
 class PinVault(storage: Storage, private val bootTime: () -> BootTime, private val onLockout: () -> Unit) {
@@ -51,18 +53,24 @@ class PinVault(storage: Storage, private val bootTime: () -> BootTime, private v
     fun verify(pin: String): PinResult {
         prepare()
         val stored = pinFile.read().valueOrNull()?.pin ?: return PinResult.Unreadable
+        return attempt { stored.matches(pin) }.answer
+    }
+
+    @Synchronized
+    fun attempt(isRight: () -> Boolean): Attempt {
+        prepare()
         val attempts = attempts()
         val remaining = attempts.lockRemaining(bootTime())
-        if (remaining > Duration.ZERO) return PinResult.Locked(remaining)
+        if (remaining > Duration.ZERO) return Attempt(PinResult.Locked(remaining), isFailure = false)
 
         val failed = saveFailure(attempts.afterFailure(bootTime()))
-        if (stored.matches(pin)) {
+        if (isRight()) {
             attemptsFile.save(PinAttempts())
-            return PinResult.Correct
+            return Attempt(PinResult.Correct, isFailure = false)
         }
-        if (!failed.isLockout) return PinResult.Wrong(failed.attemptsLeft)
+        if (!failed.isLockout) return Attempt(PinResult.Wrong(failed.attemptsLeft), isFailure = true)
         onLockout()
-        return PinResult.Locked(failed.lockRemaining(bootTime()))
+        return Attempt(PinResult.Locked(failed.lockRemaining(bootTime())), isFailure = true)
     }
 
     @Synchronized

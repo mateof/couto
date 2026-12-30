@@ -23,6 +23,16 @@ class SyncPlanTest {
     }
 
     @Test
+    fun `with something waiting to be sent it comes back when it is allowed and never later than usual`() {
+        plan.succeeded(isInteractive = false, waitingMillis = 90_000)
+        assertEquals(90_000, plan.waitMillis)
+        plan.succeeded(isInteractive = true, waitingMillis = 0)
+        assertEquals(1_000, plan.waitMillis)
+        plan.succeeded(isInteractive = true, waitingMillis = 3_600_000)
+        assertEquals(60_000, plan.waitMillis)
+    }
+
+    @Test
     fun `failures wait longer each time up to a limit and never all at the same moment`() {
         val waits = List(8) {
             plan.failed(isInteractive = true, retryAfter = null)

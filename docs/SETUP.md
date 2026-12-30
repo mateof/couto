@@ -60,6 +60,20 @@ Toca «Desbloquear como administrador» en la pantalla de bloqueo y escribe el P
 
 Si has olvidado el PIN, toca «He olvidado el PIN» y usa el código de recuperación. Sirve una vez: elegirás otro PIN y tendrás un código nuevo.
 
+### Con un código de un solo uso
+
+Sirve para desbloquear el móvil por teléfono, sin decir el PIN. Aparece cuando el móvil está vinculado y ha enviado su clave a Trebello.
+
+1. En el móvil, toca «Desbloquear como administrador» y «Usar un código de un solo uso». Sale un número de 6 cifras.
+2. En la app Couto de Trebello, abre el dispositivo, toca «Código para desbloquear», escribe ese número y elige la duración: 15 min, 30 min, 1 h o hasta el próximo bloqueo u horario.
+3. Escribe en el móvil el código de 8 cifras.
+
+El móvil no necesita conexión. El número cambia al usarlo, a los 10 minutos o tras 5 fallos, y los fallos cuentan junto a los del PIN. El código no abre «Para padres» ni libera el móvil.
+
+## Pedir más tiempo
+
+Con el móvil vinculado y un límite diario, quien lo usa puede tocar «Pedir más tiempo» en el inicio de Couto o en la pantalla de límite. La petición se contesta en Trebello y la respuesta aparece en el mismo sitio. Sin conexión, se envía al volver.
+
 ## Si algo falla
 
 | Mensaje | Qué hacer |
@@ -74,6 +88,8 @@ Si has olvidado el PIN, toca «He olvidado el PIN» y usa el código de recupera
 | «Couto no ha podido leer sus reglas» | Desbloquea con el PIN y vuelve a crear los límites y los horarios. Si está vinculado, se recuperan de Trebello al conectar |
 | «No se puede sincronizar» | Comprueba la conexión. Las últimas reglas siguen activas y Couto lo reintenta solo |
 | «Trebello ha desvinculado este móvil» | Las reglas y el bloqueo siguen. Vuelve a vincularlo con un código nuevo, desvincúlalo o libéralo |
+| «Trebello no ha aceptado … datos de este móvil» | Los límites siguen funcionando. Actualiza la app Couto de Trebello y la del móvil |
+| «No se puede leer la clave de los códigos» | Usa el PIN. Vuelve a vincular el móvil para crear otra clave |
 | «Se ha perdido la clave de acceso a Trebello» | Las reglas siguen. Vuelve a vincularlo con un código nuevo |
 | «No se puede leer el PIN» | Usa el código de recuperación. Si tampoco se puede leer, restablece el móvil desde el menú de recuperación |
 

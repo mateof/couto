@@ -28,6 +28,7 @@ import io.github.mateof.couto.security.PinResult
 import io.github.mateof.couto.security.RecoveryCode
 import io.github.mateof.couto.ui.Page
 import io.github.mateof.couto.ui.PrimaryButton
+import io.github.mateof.couto.ui.SecondaryButton
 import io.github.mateof.couto.ui.SupportText
 import io.github.mateof.couto.ui.SwitchRow
 import java.time.Duration
@@ -36,20 +37,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val ONE_SECOND_MILLIS = 1_000L
+const val ONE_SECOND_MILLIS = 1_000L
 
 @Composable
-fun PinGate(onBack: () -> Unit, onOpen: () -> Unit) {
+fun PinGate(onBack: () -> Unit, onUseCode: (() -> Unit)? = null, onOpen: () -> Unit) {
     var isRecovering by remember { mutableStateOf(false) }
     if (isRecovering) {
         RecoveryPage(onBack = { isRecovering = false }, onDone = onOpen)
     } else {
-        PinPage(onBack, onForgotten = { isRecovering = true }, onOpen)
+        PinPage(onBack, onForgotten = { isRecovering = true }, onUseCode, onOpen)
     }
 }
 
 @Composable
-private fun PinPage(onBack: () -> Unit, onForgotten: () -> Unit, onOpen: () -> Unit) {
+private fun PinPage(onBack: () -> Unit, onForgotten: () -> Unit, onUseCode: (() -> Unit)?, onOpen: () -> Unit) {
     val vault = LocalContext.current.couto.pinVault
     val scope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
@@ -98,11 +99,12 @@ private fun PinPage(onBack: () -> Unit, onForgotten: () -> Unit, onOpen: () -> U
             onChange = { pin = it },
             onConfirm = ::check,
         )
+        if (onUseCode != null) SecondaryButton(stringResource(R.string.use_code), onClick = onUseCode)
         TextButton(onClick = onForgotten) { Text(stringResource(R.string.pin_forgotten)) }
     }
 }
 
-private fun countdownText(remaining: Duration): String {
+fun countdownText(remaining: Duration): String {
     val seconds = remaining.plusMillis(ONE_SECOND_MILLIS - 1).seconds
     return "%d:%02d".format(seconds / 60, seconds % 60)
 }

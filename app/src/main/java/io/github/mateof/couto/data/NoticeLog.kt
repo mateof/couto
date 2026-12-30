@@ -20,6 +20,7 @@ enum class NoticeType(val key: String, val quota: Int = USUAL_QUOTA) {
     APP_NOT_BLOCKED("app_no_bloqueada"),
     RULE_IGNORED("regla_ignorada"),
     OPENED_WITH_PIN("abierto_pin", IMPORTANT_QUOTA),
+    OPENED_WITH_CODE("abierto_codigo", IMPORTANT_QUOTA),
     USAGE_ACCESS_LOST("permiso_uso"),
     CLOCK_CHANGED("hora_cambiada"),
     REPEATED_FAILURES("fallos_app"),
@@ -44,10 +45,10 @@ data class Notice(
     val opening: Opening? = null,
 )
 
-class NoticeLog(storage: Storage, private val now: () -> Instant) {
+class NoticeLog(storage: Storage, private val onAdded: (Notice) -> Unit = {}, private val now: () -> Instant) {
     private val file = storage.overwrittenFile(
         name = "notices.json",
-        format = Format(List<Notice>::toJson, JSONObject::toNotices),
+        format = Format(List<Notice>::toJson, JSONObject::toNotices, migrations = listOf(::withoutCodes)),
         slotBytes = 128 * 1024,
     )
     private val current = MutableStateFlow(file.read().valueOrNull().orEmpty())
@@ -56,11 +57,18 @@ class NoticeLog(storage: Storage, private val now: () -> Instant) {
 
     fun add(type: NoticeType, app: String? = null) = add(Notice(UUID.randomUUID().toString(), type, now(), app))
 
-    fun addOpening(opening: Opening) =
-        add(Notice(UUID.randomUUID().toString(), NoticeType.OPENED_WITH_PIN, now(), opening = opening))
+    fun addOpening(opening: Opening, isWithCode: Boolean) {
+        val type = if (isWithCode) NoticeType.OPENED_WITH_CODE else NoticeType.OPENED_WITH_PIN
+        add(Notice(UUID.randomUUID().toString(), type, now(), opening = opening))
+    }
+
+    private fun add(notice: Notice) {
+        keep(notice)
+        onAdded(notice)
+    }
 
     @Synchronized
-    private fun add(notice: Notice) {
+    private fun keep(notice: Notice) {
         val others = current.value.filterNot { notice.app != null && it.type == notice.type && it.app == notice.app }
         val sameType = others.filter { it.type == notice.type }
         val changed = others - sameType.dropLast(notice.type.quota - 1).toSet() + notice
@@ -74,6 +82,8 @@ class NoticeLog(storage: Storage, private val now: () -> Instant) {
         current.value = emptyList()
     }
 }
+
+private fun withoutCodes(notices: JSONObject): JSONObject = notices
 
 private fun List<Notice>.toJson() = JSONObject().put(
     "notices",
@@ -99,6 +109,20 @@ private fun JSONObject.toNotices(): List<Notice> = objects("notices").map { noti
     )
 }
 
+val UnlockChoice.key: String
+    get() = when (this) {
+        is UnlockChoice.For -> FOR_A_WHILE
+        UnlockChoice.UntilNextSchedule -> UNTIL_NEXT_SCHEDULE
+        UnlockChoice.UntilLockedAgain -> UNTIL_LOCKED_AGAIN
+        UnlockChoice.PauseRules -> RULES_PAUSED
+    }
+
+val UnlockChoice.minutes: Long?
+    get() = (this as? UnlockChoice.For)?.duration?.toMinutes()
+
+val LiftedReason.key: String
+    get() = reasonKeys.getValue(this)
+
 private const val UNTIL_NEXT_SCHEDULE = "proximo_horario"
 private const val UNTIL_LOCKED_AGAIN = "hasta_bloquear"
 private const val RULES_PAUSED = "reglas_en_pausa"
@@ -113,18 +137,10 @@ private val reasonKeys = mapOf(
     LiftedReason.APP_LIMIT to "limite_app",
 )
 
-private fun Opening.toJson(): JSONObject {
-    val length = when (choice) {
-        is UnlockChoice.For -> FOR_A_WHILE
-        UnlockChoice.UntilNextSchedule -> UNTIL_NEXT_SCHEDULE
-        UnlockChoice.UntilLockedAgain -> UNTIL_LOCKED_AGAIN
-        UnlockChoice.PauseRules -> RULES_PAUSED
-    }
-    return JSONObject()
-        .put("reason", reason?.let(reasonKeys::getValue))
-        .put("length", length)
-        .put("minutes", (choice as? UnlockChoice.For)?.duration?.toMinutes())
-}
+private fun Opening.toJson() = JSONObject()
+    .put("reason", reason?.key)
+    .put("length", choice.key)
+    .put("minutes", choice.minutes)
 
 private fun JSONObject.toOpening(): Opening {
     val key = getOrNull("reason", JSONObject::getString)

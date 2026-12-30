@@ -33,6 +33,10 @@ fun ColumnScope.VisibilityContent(data: VisibleData) {
             },
         )
         SupportText(pluralStringResource(R.plurals.visible_notices, data.notices, data.notices))
+        if (data.server != null) {
+            SupportText(stringResource(R.string.visible_state))
+            SupportText(stringResource(R.string.visible_requests))
+        }
     }
     SectionTitle(stringResource(R.string.visibility_no))
     InfoCard {

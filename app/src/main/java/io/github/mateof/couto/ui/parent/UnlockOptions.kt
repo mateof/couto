@@ -2,6 +2,7 @@ package io.github.mateof.couto.ui.parent
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -10,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.mateof.couto.R
 import io.github.mateof.couto.control.ParentControl
+import io.github.mateof.couto.couto
 import io.github.mateof.couto.engine.InForce
 import io.github.mateof.couto.engine.UnlockChoice
 import io.github.mateof.couto.ui.Page
@@ -18,14 +20,27 @@ import io.github.mateof.couto.ui.SectionTitle
 import io.github.mateof.couto.ui.SupportText
 import io.github.mateof.couto.ui.durationText
 import io.github.mateof.couto.ui.pin.PinGate
+import io.github.mateof.couto.ui.pin.UnlockCodePage
 import java.time.Duration
 
 private val openings = listOf(Duration.ofMinutes(15), Duration.ofHours(1))
 
+private enum class AdminStep { PIN, CODE, OPTIONS }
+
 @Composable
 fun AdminUnlockFlow(inForce: InForce, onClose: () -> Unit) {
-    var isAdmin by remember { mutableStateOf(false) }
-    if (isAdmin) UnlockOptions(inForce, onClose, onClose) else PinGate(onClose) { isAdmin = true }
+    val context = LocalContext.current
+    val link by context.couto.trebello.link.collectAsState()
+    var step by remember { mutableStateOf(AdminStep.PIN) }
+    val useCode = { step = AdminStep.CODE }.takeIf { link?.hasUnlockCodes == true }
+    when (step) {
+        AdminStep.PIN -> PinGate(onClose, onUseCode = useCode) { step = AdminStep.OPTIONS }
+        AdminStep.CODE -> UnlockCodePage(onBack = { step = AdminStep.PIN }) {
+            ParentControl(context).open(it, inForce, isWithCode = true)
+            onClose()
+        }
+        AdminStep.OPTIONS -> UnlockOptions(inForce, onClose, onClose)
+    }
 }
 
 @Composable

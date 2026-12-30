@@ -21,11 +21,12 @@ Sin vincular, Couto no se conecta a ningún sitio. Si un adulto lo vincula con T
 
 - Las reglas, los bloqueos y el tiempo extra.
 - El tiempo de uso de hoy, total y por aplicación.
-- Los últimos avisos de cada tipo, 20 como máximo, o 100 si son intentos de PIN fallidos o desbloqueos: intentos de PIN fallidos, aplicaciones nuevas, desbloqueos con PIN (motivo, duración y hora) y problemas de Couto.
+- Los últimos avisos de cada tipo, 20 como máximo, o 100 si son intentos de PIN fallidos o desbloqueos: intentos de PIN fallidos, aplicaciones nuevas, desbloqueos con PIN o con un código (motivo, duración y hora) y problemas de Couto.
 - Las aplicaciones que Couto ha pausado.
 - Una segunda copia de las reglas, del PIN y del código, por si la primera se daña. Si un fichero se daña, se guarda aparte.
-- Si está vinculado: la dirección de Trebello, el nombre de su app, el identificador del móvil en ella y la clave de acceso, cifrada con el almacén de claves de Android.
-- El tiempo extra aprobado en Trebello y el último bloqueo recibido.
+- Si está vinculado: la dirección de Trebello, el nombre de su app, el identificador del móvil en ella la clave de acceso y la clave de los códigos de un solo uso. Las dos claves van cifradas con el almacén de claves de Android.
+- El tiempo extra aprobado en Trebello, el último bloqueo recibido y las peticiones de tiempo de los dos últimos días.
+- Lo que falta por enviar a Trebello, hasta que haya conexión: como mucho 500 avisos, 50 peticiones y el uso de 30 días. También lo último que Trebello no aceptó, sin su contenido.
 - El PIN y el código de recuperación, solo como resumen criptográfico (PBKDF2). No se pueden leer.
 
 Todo queda en el almacenamiento privado de Couto y fuera de las copias de seguridad de Android. Se borra al liberar el móvil, salvo el resultado de la liberación, que desaparece al desinstalar Couto. La pantalla «Qué ven mis padres» lo explica a quien usa el móvil.
@@ -38,13 +39,21 @@ Solo si el móvil está vinculado, y solo a la dirección que se escribió o esc
 |---|---|---|
 | Al vincular | El código, la marca, el modelo y la versión de Couto | La clave de acceso |
 | Cada minuto con la pantalla encendida, cada 5 a 9 minutos apagada, y al encenderla o recuperar la red | La clave de acceso | Límites, horarios, bloqueo, tiempo extra aprobado y la hora |
+| Una vez, después de vincular | La clave de los códigos de un solo uso, creada en el móvil | Nada |
+| Al cambiar un bloqueo, un permiso o un límite. Si no cambia nada, cada 5 minutos con la pantalla encendida y cada 15 apagada, o algo más tarde si el móvil duerme | El estado: hora, batería, tipo de conexión (wifi o datos, sin el nombre de la red), modelo, versiones de Android y de Couto, zona horaria, permisos de Couto, bloqueo o desbloqueo activo, tiempo usado y extra, reglas aplicadas y problemas de Couto | Nada |
+| Con la misma frecuencia, y al acabar el día | Los segundos de uso de cada aplicación en el día y el total. No las horas a las que se usó | Nada |
+| Al vincular y cuando cambia | Las aplicaciones instaladas: nombre, identificador, fecha de instalación y si es del sistema, imprescindible o está sin revisar | Nada |
+| Cuando ocurre | Los avisos: intentos de PIN fallidos, aplicación nueva, desbloqueo con PIN o código, uso del código de recuperación, falta del acceso al uso, cambio de hora, fallos repetidos y reglas o aplicaciones que no se han podido aplicar | Nada |
+| Cuando quien usa el móvil pide más tiempo | La aplicación, si es para una sola, los minutos y la hora | La respuesta |
 | Al desvincular desde el móvil | La clave de acceso, para anularla | Nada |
 
-Trebello también ve la dirección IP desde la que se conecta el móvil, como cualquier servidor. Couto todavía no envía el uso, las aplicaciones, los avisos ni la ubicación.
+Trebello también ve la dirección IP desde la que se conecta el móvil, como cualquier servidor. Couto no envía la ubicación, ni nada de lo que se ve, se escribe o se busca dentro de las aplicaciones.
 
+- Sin conexión, los datos esperan en el móvil. Los avisos anteriores a la vinculación no se envían.
+- Lo que ya está en Trebello se borra allí: desvincular o liberar el móvil no lo elimina.
 - La conexión va cifrada con https. Solo se admite http con una dirección IP de la red local, y Couto avisa: otra persona en esa red podría leer los datos o cambiar los límites.
 - La clave de acceso no viaja a otra dirección, aunque el servidor redirija a ella. Si Trebello anuncia una dirección de red local, solo se usa si es https.
-- La clave se destruye al desvincular, al liberar el móvil o si Trebello la anula. Las reglas y el bloqueo se conservan al desvincular.
+- La clave de acceso y la de los códigos se destruyen al desvincular, al liberar el móvil o si Trebello las anula. Al desvincular o liberar se borra también lo que faltaba por enviar. Si las anula Trebello, eso se guarda y solo se envía si se vuelve a vincular con el mismo dispositivo de la misma dirección. Las reglas y el bloqueo se conservan al desvincular.
 
 ## Lo que Couto nunca hará
 
@@ -57,7 +66,6 @@ Trebello también ve la dirección IP desde la que se conecta el móvil, como cu
 
 Nada de esto existe todavía. Este documento se actualizará antes de publicarlo.
 
-- Enviar a Trebello el tiempo de uso, las aplicaciones instaladas, la batería, la conexión y las peticiones de más tiempo.
 - Enviar la ubicación, solo si se activa y con una notificación visible.
 
 ### Trebello

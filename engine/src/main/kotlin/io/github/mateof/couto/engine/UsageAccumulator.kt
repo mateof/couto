@@ -12,22 +12,24 @@ fun accountUsage(
     rules: RuleSet,
     extra: ExtraTime?,
     essential: Set<String>,
+    onDayEnded: (DailyUsage) -> Unit = {},
 ): DailyUsage {
     val measured = visible - essential
     val counted = measured.filterNot(rules::isAlwaysAllowed).toSet()
-    var current = usage.on(from.toLocalDate())
+    var current = usage.on(from.toLocalDate(), onDayEnded)
     var moment = from
     while (moment.isBefore(to)) {
         val budget = Budget(rules, current, extra)
         val step = stepUntilNextChange(budget, counted, moment, to)
         current = current.spend(step, measured, counted, budget)
         moment += step
-        current = current.on(moment.toLocalDate())
+        current = current.on(moment.toLocalDate(), onDayEnded)
     }
     return current
 }
 
-private fun DailyUsage.on(date: LocalDate): DailyUsage = if (day == date) this else DailyUsage(date)
+private fun DailyUsage.on(date: LocalDate, onDayEnded: (DailyUsage) -> Unit): DailyUsage =
+    if (day == date) this else DailyUsage(date).also { onDayEnded(this) }
 
 private fun stepUntilNextChange(
     budget: Budget,

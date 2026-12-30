@@ -11,6 +11,7 @@ data class AppliedChange(
     val blocked: Set<String>,
     val rejected: Set<String>,
     val unchangedRoles: Set<String>,
+    val isScreenLockApplied: Boolean,
     val hasFailedStep: Boolean,
 )
 
@@ -39,6 +40,7 @@ class PolicyApplier(
             blocked = first.blocked + second.blocked,
             rejected = first.rejected + second.rejected,
             unchangedRoles = unchangedRoles,
+            isScreenLockApplied = isLockApplied,
             hasFailedStep = !isLauncherReleased || !isLockApplied || !first.isApplied || !second.isApplied,
         )
     }

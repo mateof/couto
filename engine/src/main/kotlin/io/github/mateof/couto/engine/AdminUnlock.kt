@@ -20,7 +20,10 @@ data class LiftedLimits(
     val day: LocalDate,
     val total: Duration? = null,
     val apps: Map<String, Duration> = emptyMap(),
-)
+) {
+    val isNotEmpty: Boolean
+        get() = total != null || apps.isNotEmpty()
+}
 
 data class InForce(
     val lock: LockOrder? = null,
@@ -56,6 +59,13 @@ data class AdminUnlock(
 
     fun opens(lock: LockOrder, now: Instant): Boolean =
         lock.id in liftedLocks || (lock.id == pausedLockId && pausedUntil?.isAfter(now) == true)
+
+    fun isInEffect(lock: LockOrder?, now: ZonedDateTime): Boolean {
+        val moment = now.toInstant()
+        val isLockOpen = lock != null && lock.until?.isAfter(moment) != false && opens(lock, moment)
+        val areLimitsLifted = liftedLimits?.day == now.toLocalDate() && liftedLimits.isNotEmpty
+        return isPaused(moment) || isLockOpen || areLimitsLifted || liftedWindows.any { it.end.isAfter(moment) }
+    }
 
     fun lifts(window: ScheduleWindow): Boolean = window.toLifted() in liftedWindows
 

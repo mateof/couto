@@ -292,9 +292,34 @@
     <string name="unlink_still_listed">The phone no longer uses Trebello, but the server could not be told. Unlink it in the panel too.</string>
     <string name="panel_rules">Limits, apps and schedules</string>
     <string name="panel_rules_text">They are changed in Trebello</string>
-    <string name="visibility_linked">This phone is linked to %1$s. It gets its limits and locks from there, and only sends its model and the Couto version. Your parents can only see the rest here, with their PIN.</string>
+    <string name="visibility_linked">This phone is linked to %1$s. Your parents see there what is on this list, and also here with their PIN.</string>
     <plurals name="connection_misunderstood">
         <item quantity="one">There is %1$d item from the panel that this version of Couto does not understand.</item>
         <item quantity="other">There are %1$d items from the panel that this version of Couto does not understand.</item>
+    </plurals>
+    <string name="visible_state">The battery, the connection, the model, whether the phone is locked and whether Couto works well</string>
+    <string name="visible_requests">The extra time you ask for</string>
+    <string name="ask_time">Ask for more time</string>
+    <string name="ask_send">Ask</string>
+    <string name="request_line">%1$s, %2$s. %3$s</string>
+    <string name="request_pending">Sent. You will see the answer here.</string>
+    <string name="request_offline">No connection. Your limits still work and your request will be sent when it is back.</string>
+    <string name="request_approved">You have %1$s more.</string>
+    <string name="request_rejected">Not today.</string>
+    <string name="request_not_accepted">Trebello did not accept the request.</string>
+    <string name="use_code">Use a one-time code</string>
+    <string name="use_code_text">Read this number to your family. Trebello gives them an 8-digit code to unlock the phone. It works without a connection.</string>
+    <string name="use_code_expired">The number has changed. Ask for another code.</string>
+    <string name="use_code_unreadable">The key for the codes cannot be read. Use the PIN.</string>
+    <string name="notice_opened_with_code">Opened with a one-time code. %1$s. %2$s</string>
+    <string name="lock_failed_released">Couto failed several times and released the lock screen</string>
+    <string name="lock_failed_rejected">Android rejected the change. It will be tried again</string>
+    <plurals name="use_code_wrong">
+        <item quantity="one">Wrong code. %1$d attempt left.</item>
+        <item quantity="other">Wrong code. %1$d attempts left.</item>
+    </plurals>
+    <plurals name="connection_refusals">
+        <item quantity="one">Trebello did not accept %1$d item from this phone.</item>
+        <item quantity="other">Trebello did not accept %1$d items from this phone.</item>
     </plurals>
 </resources>

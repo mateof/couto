@@ -20,7 +20,7 @@ private val newAppPolicies = mapOf("bloquear" to NewApps.BLOCK, "permitir" to Ne
 
 private typealias RuleChange = (RuleSet) -> RuleSet
 
-class ReceivedRule(val id: String, val updatedAt: Long, val isOfDevice: Boolean, val addTo: (RuleSet) -> RuleSet)
+class ReceivedRule(val id: String, val version: Long, val updatedAt: Long, val isOfDevice: Boolean, val addTo: (RuleSet) -> RuleSet)
 
 fun combineRules(received: List<ReceivedRule>): RuleSet {
     val (ofDevice, ofChild) = received.sortedWith(compareBy({ it.updatedAt }, { it.id })).partition { it.isOfDevice }
@@ -49,7 +49,8 @@ fun JSONObject.toReceivedRule(deviceId: String): ReceivedRule? {
         else -> throw Misunderstood("tipo")
     }
     val updatedAt = wholeOrNull("updatedAt") ?: throw Misunderstood("updatedAt")
-    return ReceivedRule(id, updatedAt, isOfDevice = data.textOrNull("dispositivo") == deviceId, addTo)
+    val version = wholeOrNull("version") ?: throw Misunderstood("version")
+    return ReceivedRule(id, version, updatedAt, isOfDevice = data.textOrNull("dispositivo") == deviceId, addTo)
 }
 
 private fun JSONObject.toAppAccess(): RuleChange {

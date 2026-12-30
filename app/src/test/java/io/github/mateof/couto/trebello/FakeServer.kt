@@ -7,6 +7,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class Answer(
     val status: Int,
@@ -16,13 +18,25 @@ data class Answer(
     val announcedBytes: Int = body.encodeToByteArray().size,
 )
 
-data class Received(val line: String, val headers: Map<String, String>, val body: String)
+data class Received(val line: String, val headers: Map<String, String>, val body: String) {
+    val operations: List<JSONObject>
+        get() = JSONObject(body).getJSONArray("ops").let { List(it.length(), it::getJSONObject) }
+}
+
+fun answerEach(result: (JSONObject) -> String?): (Received) -> Answer = { batch ->
+    val results = batch.operations.map { JSONObject(result(it) ?: """{"ok":true,"id":"r","version":1}""") }
+    Answer(200, JSONObject().put("results", JSONArray(results)).toString())
+}
 
 class FakeServer : AutoCloseable {
     private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     private val answers = ConcurrentLinkedQueue<Answer>()
     val received = ConcurrentLinkedQueue<Received>()
+    val batches = ConcurrentLinkedQueue<Received>()
     var beforeAnswering: () -> Unit = {}
+
+    @Volatile
+    var answerBatch: (Received) -> Answer = answerEach { null }
 
     val address = (ServerAddress.parse("http://127.0.0.1:${socket.localPort}") as AddressResult.Valid).address
 
@@ -50,9 +64,15 @@ class FakeServer : AutoCloseable {
         val headers = generateSequence { input.readLine().ifEmpty { null } }
             .associate { it.substringBefore(":").lowercase() to it.substringAfter(":").trim() }
         val body = ByteArray(headers["content-length"]?.toInt() ?: 0).also { input.readFully(it) }
-        received += Received(line, headers, body.decodeToString())
-        beforeAnswering()
-        val answer = answers.poll() ?: Answer(500, "no answer prepared")
+        val request = Received(line, headers, body.decodeToString())
+        val answer = if ("/batch " in line) {
+            batches += request
+            answerBatch(request)
+        } else {
+            received += request
+            beforeAnswering()
+            answers.poll() ?: Answer(500, "no answer prepared")
+        }
         Thread.sleep(answer.delayMillis)
         val head = "HTTP/1.1 ${answer.status} Status\r\nConnection: close\r\nContent-Length: ${answer.announcedBytes}\r\n" +
             answer.headers.entries.joinToString("") { "${it.key}: ${it.value}\r\n" } + "\r\n"

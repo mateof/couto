@@ -4,6 +4,7 @@ import io.github.mateof.couto.data.TestStorage
 import io.github.mateof.couto.data.usageFile
 import io.github.mateof.couto.data.valueOrNull
 import io.github.mateof.couto.engine.ActivityChange
+import io.github.mateof.couto.engine.DailyUsage
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.VisibleActivity
 import java.time.Duration
@@ -184,6 +185,27 @@ class UsageMeterTest {
         opened("home", 60)
 
         assertEquals(Duration.ofSeconds(50), meter.measureAt(100).usage.apps["game"])
+    }
+
+    @Test
+    fun `the day that ends is told with everything used until midnight`() {
+        val ended = mutableListOf<DailyUsage>()
+        val meter = UsageMeter(test.open().usageFile(), log, clock, ended::add)
+        val untilMidnight = Duration.ofHours(7).seconds
+        clock.wallMillis = start
+        fun measureAt(seconds: Long) {
+            clock.wallMillis = start + seconds * 1000
+            meter.measure(RuleSet(), null, setOf("home"), emptySet())
+        }
+        measureAt(untilMidnight - 60)
+        opened("video", untilMidnight - 40)
+        measureAt(untilMidnight - 10)
+        assertEquals(emptyList<DailyUsage>(), ended)
+
+        measureAt(untilMidnight + 30)
+
+        assertEquals(LocalDate.of(2026, 3, 10), ended.single().day)
+        assertEquals(Duration.ofSeconds(40), ended.single().total)
     }
 
     @Test

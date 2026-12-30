@@ -4,7 +4,7 @@
 
 Control parental para Android que la familia gestiona desde [Trebello](docs/PRIVACY.md#trebello). «Poñer couto» es poner límites en gallego.
 
-> **Estado: en desarrollo.** Couto ya aplica límites en el propio móvil, sin conexión. Recibe los límites y el bloqueo desde Trebello, pero todavía no le envía datos. Solo se ha probado en un emulador con Android 16.
+> **Estado: en desarrollo.** Couto ya aplica límites en el propio móvil, sin conexión. Recibe los límites y el bloqueo desde Trebello y le envía el estado, el uso y los avisos. Solo se ha probado en un emulador con Android 16.
 
 ## Qué hace hoy
 
@@ -16,13 +16,15 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Las aplicaciones nuevas quedan bloqueadas hasta que las revises.
 - Panel para padres en el propio móvil, con PIN de 6 a 12 cifras y código de recuperación. Cinco intentos fallidos dejan un aviso y obligan a esperar, como mucho 1 hora.
 - Se vincula con Trebello con un QR o un código. Recibe de allí los límites, los horarios, el bloqueo y el tiempo extra aprobado, y conserva los últimos sin conexión.
+- Envía a Trebello el estado, el uso diario, las aplicaciones instaladas y los avisos. Sin conexión, los guarda y los envía al volver. El detalle está en [docs/PRIVACY.md](docs/PRIVACY.md#qué-se-envía-a-trebello).
+- Quien usa el móvil puede pedir más tiempo y ver la respuesta.
+- Códigos de un solo uso, creados en Trebello, para desbloquear el móvil por teléfono sin decir el PIN. El móvil no necesita conexión.
 - «Desbloquear como administrador» en todas las pantallas de bloqueo. Funciona sin conexión.
 - Pantalla «Qué ven mis padres» para quien usa el móvil.
 - Funciona sin conexión y después de reiniciar, en castellano, gallego e inglés.
 
 ## Previsto
 
-- Enviar a Trebello el estado, el uso y los avisos, y pedir más tiempo desde el móvil.
 - Ubicación y mensajes.
 - Actualización automática desde las versiones publicadas.
 
@@ -85,6 +87,7 @@ adb shell am broadcast -a lock -n io.github.mateof.couto/.debug.DebugCommandRece
 | `schedule` | `--es start 22:00 --es end 07:00 --es app uno,dos` |
 | `extra` | `--ei minutes 15`, y `--es app paquete` si es para una sola |
 | `receive-lock` | `--es id identificador` |
+| `notices-add` | `--ei count 40`: añade avisos de intentos de PIN fallidos |
 | `rules-clear`, `lock`, `unlock`, `release`, `release-status`, `crash` | |
 | `refuse-resume` | `--es app paquete`: simula que Android no la reactiva. Sin parámetros, deja de simularlo |
 | `abandon` | Deja de ser administrador sin deshacer nada. Solo para pruebas |

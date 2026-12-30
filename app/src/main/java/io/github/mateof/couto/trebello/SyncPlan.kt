@@ -35,9 +35,10 @@ class SyncPlan(private val elapsedMillis: () -> Long, private val random: () -> 
     }
 
     @Synchronized
-    fun succeeded(isInteractive: Boolean) {
+    fun succeeded(isInteractive: Boolean, waitingMillis: Long? = null) {
         failures = 0
-        finish(interval(isInteractive))
+        val usual = interval(isInteractive)
+        finish(waitingMillis?.coerceIn(SHORTEST_WAIT_MILLIS, usual) ?: usual)
     }
 
     @Synchronized
@@ -57,6 +58,7 @@ class SyncPlan(private val elapsedMillis: () -> Long, private val random: () -> 
     private fun interval(isInteractive: Boolean) = if (isInteractive) AWAKE_MILLIS else SLEEPING_MILLIS
 
     private companion object {
+        const val SHORTEST_WAIT_MILLIS = 1_000L
         const val AWAKE_MILLIS = 60_000L
         const val SLEEPING_MILLIS = 5 * 60_000L
         const val FIRST_RETRY_MILLIS = 30_000L

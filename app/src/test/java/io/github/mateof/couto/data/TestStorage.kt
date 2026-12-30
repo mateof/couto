@@ -44,7 +44,7 @@ class TestStorage {
 
     fun install(format: String, vararg names: String) = names.forEach { name ->
         val content = checkNotNull(javaClass.getResource("/formats/$format/$name")).readBytes()
-        val hasBackup = name in setOf("state.json", "pin.json", "recovery.json")
+        val hasBackup = name in setOf("state.json", "pin.json", "recovery.json", "link.json")
         listOfNotNull(main, backup.takeIf { hasBackup }).forEach { File(it, name).writeBytes(content) }
     }
 

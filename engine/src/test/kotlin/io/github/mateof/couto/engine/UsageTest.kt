@@ -55,6 +55,17 @@ class UsageTest {
     }
 
     @Test
+    fun `the day that ends is told with its whole usage`() {
+        val ended = mutableListOf<DailyUsage>()
+
+        accountUsage(
+            DailyUsage(tuesday.toLocalDate()), at("2026-03-10T23:59"), at("2026-03-11T00:02"), setOf("video"), RuleSet(), null, emptySet(), ended::add,
+        )
+
+        assertEquals(listOf(DailyUsage(tuesday.toLocalDate(), minutes(1), mapOf("video" to minutes(1)))), ended)
+    }
+
+    @Test
     fun `only what was granted today is added to the extra time of today`() {
         val given = ExtraTime(today, total = minutes(15))
         val grants = listOf(

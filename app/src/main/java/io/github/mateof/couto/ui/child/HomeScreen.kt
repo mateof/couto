@@ -82,6 +82,7 @@ fun HomeScreen(
                 }
             }
         }
+        TimeRequests(requestTargets(snapshot), snapshot.now)
         InfoCard {
             NavigationRow(stringResource(R.string.my_rules), onClick = onRules)
             NavigationRow(stringResource(R.string.visibility_title), onClick = onVisibility)

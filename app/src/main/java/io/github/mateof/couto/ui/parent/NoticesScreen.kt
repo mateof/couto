@@ -1,6 +1,7 @@
 package io.github.mateof.couto.ui.parent
 
 import android.text.format.DateUtils
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -54,7 +55,8 @@ private fun noticeText(notice: Notice): String {
         NoticeType.NEW_APP -> stringResource(R.string.notice_new_app, app)
         NoticeType.APP_NOT_BLOCKED -> stringResource(R.string.notice_app_not_blocked, app)
         NoticeType.RULE_IGNORED -> stringResource(R.string.notice_rule_ignored, app)
-        NoticeType.OPENED_WITH_PIN -> notice.opening?.let { openingText(it) }.orEmpty()
+        NoticeType.OPENED_WITH_PIN -> notice.opening?.let { openingText(R.string.notice_opened_with_pin, it) }.orEmpty()
+        NoticeType.OPENED_WITH_CODE -> notice.opening?.let { openingText(R.string.notice_opened_with_code, it) }.orEmpty()
         NoticeType.USAGE_ACCESS_LOST -> stringResource(R.string.notice_usage_access_lost)
         NoticeType.CLOCK_CHANGED -> stringResource(R.string.notice_clock_changed)
         NoticeType.REPEATED_FAILURES -> stringResource(R.string.notice_repeated_failures)
@@ -71,7 +73,7 @@ private fun noticeText(notice: Notice): String {
 }
 
 @Composable
-private fun openingText(opening: Opening): String {
+private fun openingText(@StringRes text: Int, opening: Opening): String {
     val length = when (val choice = opening.choice) {
         is UnlockChoice.For -> stringResource(R.string.unlock_for, durationText(choice.duration))
         UnlockChoice.UntilNextSchedule -> stringResource(R.string.unlock_until_next)
@@ -87,5 +89,5 @@ private fun openingText(opening: Opening): String {
         LiftedReason.APP_LIMIT -> R.string.lifted_app_limit
         null -> R.string.lifted_nothing
     }
-    return stringResource(R.string.notice_opened_with_pin, stringResource(reason), length)
+    return stringResource(text, stringResource(reason), length)
 }

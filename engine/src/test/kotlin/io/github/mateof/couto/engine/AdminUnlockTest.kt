@@ -3,6 +3,7 @@ package io.github.mateof.couto.engine
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -168,5 +169,25 @@ class AdminUnlockTest {
             apps,
             decision(tuesday.plusDays(1), unlock = unlock, rules = rules, hasUsageAccess = false).blockedApps.keys,
         )
+    }
+
+    @Test
+    fun `an opening is in effect only while it opens something`() {
+        val lock = LockOrder("one")
+        val moment = tuesday.toInstant()
+
+        assertFalse(AdminUnlock().isInEffect(lock, tuesday))
+        assertTrue(AdminUnlock(areRulesPaused = true).isInEffect(null, tuesday))
+        assertTrue(AdminUnlock(liftedLocks = setOf("one")).isInEffect(lock, tuesday))
+        assertFalse(AdminUnlock(liftedLocks = setOf("one")).isInEffect(null, tuesday))
+        assertFalse(AdminUnlock(liftedLocks = setOf("one")).isInEffect(lock.copy(until = moment), tuesday))
+        assertTrue(AdminUnlock(pausedUntil = moment.plusSeconds(1)).isInEffect(null, tuesday))
+        assertFalse(AdminUnlock(pausedUntil = moment).isInEffect(null, tuesday))
+        assertTrue(AdminUnlock(liftedWindows = setOf(LiftedWindow("night", moment.plusSeconds(1)))).isInEffect(null, tuesday))
+        assertFalse(AdminUnlock(liftedWindows = setOf(LiftedWindow("night", moment))).isInEffect(null, tuesday))
+        val lifted = LiftedLimits(tuesday.toLocalDate(), total = minutes(60))
+        assertTrue(AdminUnlock(liftedLimits = lifted).isInEffect(null, tuesday))
+        assertFalse(AdminUnlock(liftedLimits = lifted).isInEffect(null, tuesday.plusDays(1)))
+        assertFalse(AdminUnlock(liftedLimits = LiftedLimits(tuesday.toLocalDate())).isInEffect(null, tuesday))
     }
 }

@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 fun ConnectionScreen(link: Link?, onBack: () -> Unit, onLink: () -> Unit) {
     val app = LocalContext.current.couto
     val status by app.trebello.status.collectAsState()
+    val refusals by app.trebello.refusals.collectAsState()
     val scope = rememberCoroutineScope()
     var isAsking by remember { mutableStateOf(false) }
     var isStillListed by remember { mutableStateOf(false) }
@@ -56,6 +57,7 @@ fun ConnectionScreen(link: Link?, onBack: () -> Unit, onLink: () -> Unit) {
             val count = status.misunderstood.size
             SupportText(pluralStringResource(R.plurals.connection_misunderstood, count, count))
         }
+        if (refusals.isNotEmpty()) SupportText(pluralStringResource(R.plurals.connection_refusals, refusals.size, refusals.size))
         SecondaryButton(stringResource(R.string.link_again), onClick = onLink)
         SecondaryButton(stringResource(R.string.unlink), isDangerous = true) { isAsking = true }
     }

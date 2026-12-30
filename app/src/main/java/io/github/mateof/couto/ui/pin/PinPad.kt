@@ -41,10 +41,11 @@ fun PinPad(
     isEnabled: Boolean,
     confirmText: String,
     onChange: (String) -> Unit,
+    lengths: IntRange = pinLength,
     onConfirm: () -> Unit,
 ) {
     fun type(digit: Char) {
-        if (pin.length < pinLength.last) onChange(pin + digit)
+        if (pin.length < lengths.last) onChange(pin + digit)
     }
 
     Column(
@@ -52,7 +53,7 @@ fun PinPad(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        PinDots(pin.length)
+        PinDots(pin.length, lengths.first)
         Text(
             text = message.orEmpty(),
             style = MaterialTheme.typography.bodyLarge,
@@ -79,7 +80,7 @@ fun PinPad(
                     Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.pin_delete))
                 }
             }
-            PrimaryButton(confirmText, enabled = isEnabled && pin.length in pinLength, onClick = onConfirm)
+            PrimaryButton(confirmText, enabled = isEnabled && pin.length in lengths, onClick = onConfirm)
         }
     }
 }
@@ -102,7 +103,7 @@ private fun DigitKey(digit: Char, isEnabled: Boolean, modifier: Modifier, onType
 }
 
 @Composable
-private fun PinDots(count: Int) {
+private fun PinDots(count: Int, fewest: Int) {
     val description = pluralStringResource(R.plurals.pin_digits, count, count)
     Row(
         modifier = Modifier
@@ -113,7 +114,7 @@ private fun PinDots(count: Int) {
             },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        repeat(maxOf(count, pinLength.first)) { index ->
+        repeat(maxOf(count, fewest)) { index ->
             val color = if (index < count) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
             Box(Modifier.size(14.dp).background(color, CircleShape))
         }

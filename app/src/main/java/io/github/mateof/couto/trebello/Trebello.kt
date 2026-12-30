@@ -1,10 +1,17 @@
 package io.github.mateof.couto.trebello
 
+import io.github.mateof.couto.apps.InstalledApp
+import io.github.mateof.couto.data.Notice
 import io.github.mateof.couto.data.StateStore
+import io.github.mateof.couto.data.TimeRequest
 import io.github.mateof.couto.engine.ClockAnchor
+import io.github.mateof.couto.engine.DailyUsage
+import io.github.mateof.couto.security.UnlockKey
 import java.security.GeneralSecurityException
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +33,8 @@ data class SyncStatus(
 
 enum class PairResult { LINKED, WRONG_CODE, NO_CONNECTION, TOO_MANY_ATTEMPTS, NOT_SAVED, UNEXPECTED_ANSWER }
 
+class Failure(val problem: SyncProblem, val retryAfter: Duration? = null)
+
 interface PhoneSide {
     val isInteractive: Boolean
 
@@ -39,6 +48,12 @@ interface PhoneSide {
 
     fun rulesChanged()
 
+    fun report(): PhoneReport?
+
+    fun installedApps(): List<InstalledApp>
+
+    fun appName(app: String): String
+
     fun reportFailure(error: Exception)
 }
 
@@ -48,7 +63,10 @@ class Trebello(
     private val api: DeviceApi,
     private val plan: SyncPlan,
     private val phone: PhoneSide,
+    private val outbox: Outbox,
+    private val reports: Reports,
 ) {
+    private val uploader = Uploader(links, outbox, store, api)
     private val turn = Mutex()
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val current = MutableStateFlow(SyncStatus())
@@ -58,6 +76,7 @@ class Trebello(
 
     val link: StateFlow<Link?> = links.link
     val status: StateFlow<SyncStatus> = current.asStateFlow()
+    val refusals: StateFlow<List<Refusal>> = outbox.refusals
 
     suspend fun run() {
         while (true) {
@@ -77,6 +96,30 @@ class Trebello(
         plan.sleep()
         wake.trySend(Unit)
     }
+
+    fun phoneChanged() {
+        if (link.value?.isRevoked == false && reports.hasNews()) syncSoon()
+    }
+
+    fun noticed(notice: Notice) {
+        val data = noticeData(notice, phone::appName) ?: return
+        if (links.whileLinked { outbox.put(NOTICES, notice.id, data) }) syncSoon()
+    }
+
+    fun dayEnded(usage: DailyUsage) {
+        links.whileLinked { outbox.put(USAGE, usage.day.toString(), usageData(usage)) }
+    }
+
+    fun askForTime(app: String?, minutes: Int) {
+        val askedAt = phone.now().truncatedTo(ChronoUnit.MILLIS)
+        val isAsked = links.whileLinked {
+            outbox.put(REQUESTS, UUID.randomUUID().toString(), requestData(app, app?.let(phone::appName), minutes, askedAt))
+            store.update { it.copy(requests = it.requests + TimeRequest(askedAt, app, minutes)) }
+        }
+        if (isAsked) syncSoon()
+    }
+
+    fun unlockKey(): UnlockKey? = links.unlockKey()
 
     suspend fun syncIfDue() {
         syncOnce()
@@ -109,9 +152,16 @@ class Trebello(
 
     fun forget() {
         links.clear()
+        forgetReported()
         etag = null
         current.value = SyncStatus()
         wake.trySend(Unit)
+    }
+
+    private fun forgetReported() {
+        outbox.clear()
+        reports.startAgain()
+        store.update { it.copy(requests = emptyList(), ruleVersions = emptyMap(), lockReply = null) }
     }
 
     private fun canSync() = link.value?.isRevoked == false && store.state.value.isSetUp
@@ -129,6 +179,7 @@ class Trebello(
         try {
             token = body.text("token")
             turn.withLock {
+                val previous = link.value
                 links.create(
                     server = server,
                     lan = lanAddress(body.textOrNull("lanUrl")),
@@ -136,6 +187,7 @@ class Trebello(
                     appName = body.section("app").text("name"),
                     token = token,
                 )
+                if (previous == null || link.value?.isSamePhoneAs(previous) != true) forgetReported() else reports.startAgain()
                 etag = null
                 current.value = SyncStatus()
             }
@@ -161,7 +213,7 @@ class Trebello(
         }
         if (!canSync()) return
         if (failure == null) {
-            plan.succeeded(phone.isInteractive)
+            plan.succeeded(phone.isInteractive, outbox.waitMillis())
             current.value = current.value.copy(lastSync = phone.now(), problem = null)
         } else {
             plan.failed(phone.isInteractive, failure.retryAfter)
@@ -171,7 +223,21 @@ class Trebello(
 
     private fun exchange(link: Link): Failure? {
         val token = links.token(link) ?: return Failure(SyncProblem.TOKEN_LOST)
-        return when (val reply = api.state(link.servers, token, etag)) {
+        return download(link, token) ?: upload(link, token)
+    }
+
+    private fun upload(link: Link, token: String): Failure? {
+        try {
+            links.createUnlockKeyIfMissing(link)
+        } catch (error: GeneralSecurityException) {
+            phone.reportFailure(error)
+        }
+        links.whileCurrent(link, { it }, reports::collect)
+        return uploader.upload(link, token)
+    }
+
+    private fun download(link: Link, token: String): Failure? =
+        when (val reply = api.state(link.servers, token, etag)) {
             is Reply.Success -> receive(link, reply)
             Reply.Unchanged -> null
             Reply.Revoked -> null.also { links.revoke(link) }
@@ -179,7 +245,6 @@ class Trebello(
             is Reply.Refused -> Failure(SyncProblem.REFUSED, reply.retryAfter)
             is Reply.Unexpected -> Failure(SyncProblem.UNEXPECTED_ANSWER, reply.retryAfter)
         }
-    }
 
     private fun receive(link: Link, reply: Reply.Success): Failure? {
         val body = reply.body
@@ -187,7 +252,8 @@ class Trebello(
         learnTime(body, reply)
         val lan = lanAddress(body.opt("lanUrl") as? String)
         val isApplied = links.whileCurrent(link, { it.copy(lan = lan) }) {
-            store.update { it.receiving(received, phone.now()) }
+            val unsent = outbox.waiting.filter { it.collection == REQUESTS }.map { it.askedAt() }.toSet()
+            store.update { it.receiving(received, phone.now(), unsent) }
             etag = reply.etag
             current.value = current.value.copy(misunderstood = received.problems)
         }
@@ -199,8 +265,6 @@ class Trebello(
         val serverMillis = body.opt("serverTime") as? Long ?: return
         if (serverMillis > EARLIEST_BELIEVABLE_MILLIS) phone.learnTime(ClockAnchor(serverMillis, reply.elapsedMillis))
     }
-
-    private class Failure(val problem: SyncProblem, val retryAfter: Duration? = null)
 
     private companion object {
         const val TOO_MANY_REQUESTS = 429

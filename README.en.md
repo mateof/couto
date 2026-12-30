@@ -4,7 +4,7 @@
 
 Parental controls for Android that the family manages from [Trebello](docs/PRIVACY.md#trebello). In Galician, "poñer couto" means setting limits.
 
-> **Status: in development.** Couto already enforces limits on the phone itself, offline. It receives limits and locks from Trebello, but does not send data to it yet. It has only been tested on an Android 16 emulator.
+> **Status: in development.** Couto already enforces limits on the phone itself, offline. It receives limits and locks from Trebello and sends it status, usage and alerts. It has only been tested on an Android 16 emulator.
 
 ## What it does today
 
@@ -16,13 +16,15 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - New apps stay blocked until you review them.
 - A parent panel on the phone, with a 6 to 12 digit PIN and a recovery code. Five failed attempts leave an alert and force a wait of 1 hour at most.
 - Links to Trebello with a QR or a code. It receives limits, schedules, locks and approved extra time from there, and keeps the last ones offline.
+- Sends status, daily usage, installed apps and alerts to Trebello. Offline, it keeps them and sends them later. Details in [docs/PRIVACY.md](docs/PRIVACY.md#qué-se-envía-a-trebello) (in Spanish).
+- The person using the phone can ask for more time and see the answer.
+- One-time codes, created in Trebello, to unlock the phone over a call without sharing the PIN. The phone does not need a connection.
 - "Unlock as administrator" on every lock screen. It works offline.
 - A "What my parents see" screen for the person using the phone.
 - Works offline and after a restart, in Spanish, Galician and English.
 
 ## Planned
 
-- Sending status, usage and alerts to Trebello, and asking for more time from the phone.
 - Location and messages.
 - Automatic updates from the published releases.
 
@@ -85,6 +87,7 @@ adb shell am broadcast -a lock -n io.github.mateof.couto/.debug.DebugCommandRece
 | `schedule` | `--es start 22:00 --es end 07:00 --es app one,two` |
 | `extra` | `--ei minutes 15`, plus `--es app package` for a single app |
 | `receive-lock` | `--es id identifier` |
+| `notices-add` | `--ei count 40`: adds failed PIN alerts |
 | `rules-clear`, `lock`, `unlock`, `release`, `release-status`, `crash` | |
 | `refuse-resume` | `--es app package`: simulates that Android does not resume it. Without parameters, it stops simulating |
 | `abandon` | Stops being the administrator without undoing anything. For testing only |

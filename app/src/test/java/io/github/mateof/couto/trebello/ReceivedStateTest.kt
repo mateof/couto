@@ -3,6 +3,8 @@ package io.github.mateof.couto.trebello
 import io.github.mateof.couto.data.LocalState
 import io.github.mateof.couto.data.PanelOrder
 import io.github.mateof.couto.data.RULES_LOST_LOCK_ID
+import io.github.mateof.couto.data.RequestStatus
+import io.github.mateof.couto.data.TimeRequest
 import io.github.mateof.couto.engine.AdminUnlock
 import io.github.mateof.couto.engine.AppAccess
 import io.github.mateof.couto.engine.DailyLimit
@@ -49,12 +51,12 @@ class ReceivedStateTest {
 
     private fun read(body: JSONObject) = checkNotNull(readState(body, "d1"))
 
-    private fun readRules(vararg rules: String) = checkNotNull(read(body(rules.toList())).rules)
+    private fun readRules(vararg rules: String) = checkNotNull(read(body(rules.toList())).rules).rules
 
     private fun order(id: String, isActive: Boolean = true, until: Instant? = null, askedAt: Instant = now) =
         """{"id":"$id","activo":$isActive,"hasta":${until?.toEpochMilli()},"pedidoEn":${askedAt.toEpochMilli()}}"""
 
-    private fun LocalState.after(order: String) = receiving(read(body(order = order)), now)
+    private fun LocalState.after(order: String) = receiving(read(body(order = order)), now, emptySet())
 
     @Test
     fun `every kind of rule of the contract is understood`() {
@@ -85,7 +87,7 @@ class ReceivedStateTest {
                 ),
                 newApps = NewApps.ALLOW,
             ),
-            received.rules,
+            received.rules?.rules,
         )
         assertEquals(emptyList<String>(), received.problems)
     }
@@ -148,7 +150,7 @@ class ReceivedStateTest {
 
         val received = read(body(wrong.map { (field, data) -> record(field, data) } + good))
 
-        assertEquals(rules, received.rules)
+        assertEquals(rules, received.rules?.rules)
         assertEquals(wrong.keys.map { "reglas/$it: $it" }, received.problems)
     }
 
@@ -156,7 +158,7 @@ class ReceivedStateTest {
     fun `web rules wait for another version without being an error`() {
         val received = read(body(listOf(record("r1", """{"tipo":"web","web":{"modo":"lista"}}"""))))
 
-        assertEquals(RuleSet(), received.rules)
+        assertEquals(RuleSet(), received.rules?.rules)
         assertEquals(emptyList<String>(), received.problems)
     }
 
@@ -171,10 +173,10 @@ class ReceivedStateTest {
 
         incomplete.forEach {
             val received = read(it)
-            assertEquals(rules, before.receiving(received, now).rules)
+            assertEquals(rules, before.receiving(received, now, emptySet()).rules)
             assertEquals(listOf("reglas"), received.problems)
         }
-        assertEquals(RuleSet(), before.receiving(read(body()), now).rules)
+        assertEquals(RuleSet(), before.receiving(read(body()), now, emptySet()).rules)
     }
 
     @Test
@@ -204,7 +206,7 @@ class ReceivedStateTest {
         val opened = locked.after(order("two", isActive = false))
 
         assertNull(opened.lock)
-        assertEquals(rules, before.receiving(read(body(rules = listOf(record("r", """{"tipo":"app","paquete":"game","acceso":"bloqueada"}""")), order = order("two", isActive = false))), now).rules)
+        assertEquals(rules, before.receiving(read(body(rules = listOf(record("r", """{"tipo":"app","paquete":"game","acceso":"bloqueada"}""")), order = order("two", isActive = false))), now, emptySet()).rules)
     }
 
     @Test
@@ -243,24 +245,24 @@ class ReceivedStateTest {
     fun `the rules of the panel end the lock of the lost rules`() {
         val lost = LocalState(isSetUp = true, lock = LockOrder(RULES_LOST_LOCK_ID), areRulesLost = true)
 
-        assertEquals(LocalState(isSetUp = true), lost.receiving(read(body()), now))
-        assertEquals(LockOrder(RULES_LOST_LOCK_ID), lost.receiving(read(body(truncated = """["reglas"]""")), now).lock)
+        assertEquals(LocalState(isSetUp = true), lost.receiving(read(body()), now, emptySet()))
+        assertEquals(LockOrder(RULES_LOST_LOCK_ID), lost.receiving(read(body(truncated = """["reglas"]""")), now, emptySet()).lock)
     }
 
     private fun request(id: String, minutes: Int?, answeredAt: Instant, status: String = "aprobada", app: String? = null) = record(
         id,
-        JSONObject().put("estado", status).put("concedidos", minutes).put("contestadaEn", answeredAt.toEpochMilli()).put("concedidoPaquete", app).toString(),
+        JSONObject().put("pedidaEn", answeredAt.toEpochMilli() - 1).put("minutos", 30).put("estado", status).put("concedidos", minutes).put("contestadaEn", answeredAt.toEpochMilli()).put("concedidoPaquete", app).toString(),
     )
 
     private fun LocalState.extraAfter(vararg requests: String, truncated: String = "[]") =
-        receiving(read(body(requests = requests.toList(), truncated = truncated)), now)
+        receiving(read(body(requests = requests.toList(), truncated = truncated)), now, emptySet())
 
     @Test
     fun `the extra time is what was approved today plus what was given with the PIN`() {
         val today = now.atZone(zone)
         val given = before.copy(extra = ExtraTime(today.toLocalDate(), total = Duration.ofMinutes(15)))
 
-        val state = given.extraAfter(
+        val received = arrayOf(
             request("s1", 30, now),
             request("s2", 10, now, app = "video"),
             request("s3", 60, now, status = "rechazada"),
@@ -269,11 +271,13 @@ class ReceivedStateTest {
             request("s6", 5, Instant.parse("2026-03-09T23:01:00Z")),
         )
 
+        val state = given.extraAfter(*received)
+
         assertEquals(
             ExtraTime(today.toLocalDate(), Duration.ofMinutes(50), mapOf("video" to Duration.ofMinutes(10))),
             state.extraOn(today),
         )
-        assertEquals(state, state.receiving(read(body(requests = listOf(request("s1", 30, now), request("s2", 10, now, app = "video"), request("s5", 60, Instant.parse("2026-03-09T22:59:00Z")), request("s6", 5, Instant.parse("2026-03-09T23:01:00Z"))))), now).copy(rules = state.rules))
+        assertEquals(state, state.extraAfter(*received))
     }
 
     @Test
@@ -292,6 +296,53 @@ class ReceivedStateTest {
         assertEquals(emptyList<Any>(), received.requests?.grants)
     }
 
+    private fun asked(id: String, askedAt: Instant, status: String = "pendiente", more: String = "") =
+        record(id, """{"minutos":30,"pedidaEn":${askedAt.toEpochMilli()},"estado":"$status","origen":"movil"$more}""")
+
+    private fun LocalState.requestsAfter(vararg requests: String, unsent: Set<Instant> = emptySet(), truncated: String = "[]") =
+        receiving(read(body(requests = requests.toList(), truncated = truncated)), now, unsent).requests
+
+    @Test
+    fun `a request of the phone shows its answer and is never listed twice`() {
+        val waiting = before.copy(requests = listOf(TimeRequest(now, null, 30)))
+
+        assertEquals(waiting.requests, waiting.requestsAfter(asked("s1", now)))
+        assertEquals(
+            listOf(TimeRequest(now, null, 30, RequestStatus.APPROVED, 15, now.plusSeconds(9))),
+            waiting.requestsAfter(asked("s1", now, "aprobada", ""","concedidos":15,"contestadaEn":${now.plusSeconds(9).toEpochMilli()}""")),
+        )
+        assertEquals(RequestStatus.REJECTED, waiting.requestsAfter(asked("s1", now, "rechazada")).single().status)
+    }
+
+    @Test
+    fun `a request not sent yet or not listed for lack of room stays and one deleted in the panel goes`() {
+        val old = now - Duration.ofDays(5)
+        val waiting = before.copy(requests = listOf(TimeRequest(old, null, 15), TimeRequest(now, "video", 30)))
+
+        assertEquals(waiting.requests, waiting.requestsAfter(unsent = setOf(old, now)))
+        assertEquals(listOf(now), waiting.requestsAfter(truncated = """["solicitudes"]""").map { it.askedAt })
+        assertEquals(emptyList<TimeRequest>(), waiting.requestsAfter())
+    }
+
+    @Test
+    fun `a request that the server refused stays until it is old`() {
+        val refused = before.copy(requests = listOf(TimeRequest(now, null, 30, RequestStatus.NOT_ACCEPTED), TimeRequest(now - Duration.ofDays(3), null, 30, RequestStatus.NOT_ACCEPTED)))
+
+        assertEquals(listOf(now), refused.requestsAfter().map { it.askedAt })
+    }
+
+    @Test
+    fun `extra time given in the panel is not a request of the phone`() {
+        assertEquals(emptyList<TimeRequest>(), before.requestsAfter(record("s1", """{"origen":"panel","estado":"aprobada","concedidos":30,"contestadaEn":${now.toEpochMilli()}}""")))
+    }
+
+    @Test
+    fun `the versions of the applied rules are kept to tell the panel`() {
+        val rule = """{"id":"r1","version":7,"updatedAt":1,"data":{"tipo":"app","paquete":"game","acceso":"bloqueada"}}"""
+
+        assertEquals(mapOf("r1" to 7L), before.receiving(read(body(rules = listOf(rule))), now, emptySet()).ruleVersions)
+    }
+
     @Test
     fun `no strange value in any place breaks the reading`() {
         val good = body(
@@ -308,7 +359,7 @@ class ReceivedStateTest {
         pathsOf(JSONObject(good)).forEach { path ->
             strange.forEach { value ->
                 val changed = JSONObject(good).also { it.replace(path, value) }
-                readState(changed, "d1")?.let { before.receiving(it, now) }
+                readState(changed, "d1")?.let { before.receiving(it, now, emptySet()) }
             }
         }
         assertNotNull(readState(JSONObject(good), "d1"))
@@ -316,7 +367,7 @@ class ReceivedStateTest {
             val random = Random(seed)
             val cut = good.toCharArray().also { text -> repeat(3) { text[random.nextInt(text.size)] = "{}[]\",:019ax".random(random) } }
             val json = runCatching { JSONObject(String(cut)) }.getOrNull()
-            json?.let { readState(it, "d1") }?.let { before.receiving(it, now) }
+            json?.let { readState(it, "d1") }?.let { before.receiving(it, now, emptySet()) }
         }
     }
 

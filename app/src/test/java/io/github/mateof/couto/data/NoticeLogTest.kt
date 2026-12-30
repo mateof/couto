@@ -25,7 +25,7 @@ class NoticeLogTest {
     fun `repeating a kind of notice does not push out failed PINs openings nor the full disk`() {
         val log = log()
         log.add(NoticeType.PIN_FAILURES)
-        log.addOpening(Opening(LiftedReason.ORDER, UnlockChoice.UntilLockedAgain))
+        log.addOpening(Opening(LiftedReason.ORDER, UnlockChoice.UntilLockedAgain), isWithCode = false)
         log.add(NoticeType.STORAGE_FULL)
         repeat(200) { log.add(NoticeType.USAGE_ACCESS_LOST) }
 
@@ -69,7 +69,7 @@ class NoticeLogTest {
             UnlockChoice.PauseRules,
         )
         val log = log()
-        LiftedReason.entries.plus(null).forEach { reason -> choices.forEach { log.addOpening(Opening(reason, it)) } }
+        LiftedReason.entries.plus(null).forEach { reason -> choices.forEach { listOf(false, true).forEach { isWithCode -> log.addOpening(Opening(reason, it), isWithCode) } } }
 
         assertEquals(log.notices.value, log().notices.value)
     }

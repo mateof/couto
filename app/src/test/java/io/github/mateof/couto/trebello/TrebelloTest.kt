@@ -7,10 +7,7 @@ import io.github.mateof.couto.engine.AppAccess
 import io.github.mateof.couto.engine.ClockAnchor
 import io.github.mateof.couto.engine.LockOrder
 import io.github.mateof.couto.engine.RuleSet
-import io.github.mateof.couto.security.SecretBox
 import java.io.File
-import java.security.GeneralSecurityException
-import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -22,7 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val TOKEN = "tbd_app.0123456789secret"
-private const val SERVER_TIME = 1_772_643_600_000L
+const val SERVER_TIME = 1_772_643_600_000L
 
 class TrebelloTest {
     private val server = FakeServer()
@@ -36,7 +33,8 @@ class TrebelloTest {
 
     private fun open(): Trebello = storage.open().let {
         store = StateStore(it) { false }
-        Trebello(LinkStore(it, box), store, DeviceApi { elapsed }, SyncPlan({ elapsed }, { 1.0 }), phone)
+        val outbox = Outbox(it) { elapsed }
+        Trebello(LinkStore(it, box), store, DeviceApi { elapsed }, SyncPlan({ elapsed }, { 1.0 }), phone, outbox, Reports(outbox, phone) { elapsed })
     }
 
     @After
@@ -293,49 +291,4 @@ class TrebelloTest {
         repeat(300) { if (condition()) return else Thread.sleep(10) }
         throw AssertionError("It did not happen in time")
     }
-}
-
-private class TestBox : SecretBox {
-    var key = 7
-    var isBroken = false
-    var isDestroyed = false
-
-    override fun seal(secret: String): String {
-        if (isBroken) throw GeneralSecurityException("No key")
-        isDestroyed = false
-        return "$key:" + secret.map { (it.code + key).toChar() }.joinToString("")
-    }
-
-    override fun open(sealed: String): String? =
-        sealed.takeIf { !isDestroyed && it.startsWith("$key:") }?.substringAfter(":")?.map { (it.code - key).toChar() }?.joinToString("")
-
-    override fun destroy() {
-        isDestroyed = true
-    }
-}
-
-private class TestPhone : PhoneSide {
-    @Volatile
-    override var isInteractive = true
-    var anchor: ClockAnchor? = null
-    var changes = 0
-    val waits = java.util.concurrent.CopyOnWriteArrayList<Long?>()
-
-    override fun now(): Instant = Instant.ofEpochMilli(SERVER_TIME)
-
-    override fun describe() = PhoneDescription("Brand Model", "Model", "1.2.3")
-
-    override fun learnTime(anchor: ClockAnchor) {
-        this.anchor = anchor
-    }
-
-    override fun wakeIn(waitMillis: Long?) {
-        waits += waitMillis
-    }
-
-    override fun rulesChanged() {
-        changes++
-    }
-
-    override fun reportFailure(error: Exception) = Unit
 }

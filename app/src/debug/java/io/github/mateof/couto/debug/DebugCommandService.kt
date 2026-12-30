@@ -9,6 +9,7 @@ import android.util.Log
 import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.control.ParentControl
 import io.github.mateof.couto.couto
+import io.github.mateof.couto.data.NoticeType
 import io.github.mateof.couto.engine.AppAccess
 import io.github.mateof.couto.engine.DailyLimit
 import io.github.mateof.couto.engine.LockOrder
@@ -49,6 +50,7 @@ class DebugCommandService : Service() {
             "state" -> couto.store.state.value
             "snapshot" -> couto.monitor.snapshot.value
             "notices" -> couto.notices.notices.value.map { "${it.type.key}:${it.app}:${it.opening}:${it.createdAt}" }
+            "notices-add" -> repeat(intent.getIntExtra("count", 1)) { couto.notices.add(NoticeType.PIN_FAILURES) }
             "essentials" -> couto.catalog.essential
             "controllable" -> couto.catalog.controllable
             "setup" -> runBlocking { control.completeSetup(intent.getStringExtra("pin")!!, intent.getStringExtra("code")!!) }

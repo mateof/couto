@@ -26,6 +26,9 @@ fun LocalState.toJson() = JSONObject()
     .put("lock", lock?.toJson())
     .put("lockedHereAt", lockedHereAt?.toEpochMilli())
     .put("panelOrder", panelOrder?.toJson())
+    .put("lockReply", lockReply?.toJson())
+    .put("ruleVersions", JSONObject(ruleVersions))
+    .put("requests", JSONArray(requests.map { it.toJson() }))
     .put("unlock", unlock.toJson())
     .put("extra", extra?.toJson())
     .put("grants", JSONArray(grants.map { it.toJson() }))
@@ -39,6 +42,9 @@ fun JSONObject.toLocalState() = LocalState(
     lock = getOrNull("lock", JSONObject::getJSONObject)?.toLockOrder(),
     lockedHereAt = getOrNull("lockedHereAt", JSONObject::instant),
     panelOrder = getOrNull("panelOrder", JSONObject::getJSONObject)?.toPanelOrder(),
+    lockReply = getOrNull("lockReply", JSONObject::getJSONObject)?.toLockReply(),
+    ruleVersions = map("ruleVersions", JSONObject::getLong),
+    requests = objects("requests").map { it.toTimeRequest() },
     unlock = getOrNull("unlock", JSONObject::getJSONObject)?.toAdminUnlock() ?: AdminUnlock(),
     extra = getOrNull("extra", JSONObject::getJSONObject)?.toExtraTime(),
     grants = objects("grants").map { it.toTimeGrant() },
@@ -103,6 +109,36 @@ private fun JSONObject.toPanelOrder() = PanelOrder(
     isActive = getBoolean("isActive"),
     until = getOrNull("until", JSONObject::instant),
     askedAt = getOrNull("askedAt", JSONObject::instant),
+)
+
+private fun LockReply.toJson() = JSONObject()
+    .put("orderId", orderId)
+    .put("state", state.name)
+    .put("at", at.toEpochMilli())
+    .put("error", error)
+
+private fun JSONObject.toLockReply() = LockReply(
+    orderId = getString("orderId"),
+    state = ReplyState.valueOf(getString("state")),
+    at = instant("at"),
+    error = getOrNull("error", JSONObject::getString),
+)
+
+private fun TimeRequest.toJson() = JSONObject()
+    .put("askedAt", askedAt.toEpochMilli())
+    .put("app", app)
+    .put("minutes", minutes)
+    .put("status", status.name)
+    .put("grantedMinutes", grantedMinutes)
+    .put("answeredAt", answeredAt?.toEpochMilli())
+
+private fun JSONObject.toTimeRequest() = TimeRequest(
+    askedAt = instant("askedAt"),
+    app = getOrNull("app", JSONObject::getString),
+    minutes = getInt("minutes"),
+    status = RequestStatus.valueOf(getString("status")),
+    grantedMinutes = getOrNull("grantedMinutes", JSONObject::getInt),
+    answeredAt = getOrNull("answeredAt", JSONObject::instant),
 )
 
 private fun AdminUnlock.toJson() = JSONObject()

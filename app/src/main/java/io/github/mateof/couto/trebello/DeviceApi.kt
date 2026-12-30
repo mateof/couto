@@ -46,6 +46,9 @@ class DeviceApi(private val elapsedMillis: () -> Long) {
     fun state(servers: List<ServerAddress>, token: String, etag: String?): Reply =
         sendToFirst(servers, Request("GET", "state", token, etag = etag))
 
+    fun batch(servers: List<ServerAddress>, token: String, body: JSONObject): Reply =
+        sendToFirst(servers, Request("POST", "batch", token, body))
+
     fun unpair(servers: List<ServerAddress>, token: String): Reply = sendToFirst(servers, Request("DELETE", "me", token))
 
     private fun sendToFirst(servers: List<ServerAddress>, request: Request): Reply {

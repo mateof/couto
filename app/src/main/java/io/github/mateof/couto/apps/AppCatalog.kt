@@ -30,6 +30,9 @@ class AppCatalog(private val context: Context) {
     var emergencyDialers: Set<String> = emptySet()
         private set
 
+    @Volatile
+    private var inventory: Pair<InventoryKey, List<InstalledApp>>? = null
+
     fun refresh() {
         essentialPackages.callApps().let {
             dialers = it.dialers
@@ -37,6 +40,13 @@ class AppCatalog(private val context: Context) {
         }
         essential = essentialPackages.resolve()
         controllable = (withIcon() + installedByUser()) - essential
+        inventory = null
+    }
+
+    fun installed(unreviewed: Set<String>): List<InstalledApp> {
+        val key = InventoryKey(unreviewed, context.resources.configuration.locales.toLanguageTags())
+        inventory?.takeIf { it.first == key }?.let { return it.second }
+        return (withIcon() + installedByUser() - context.packageName).mapNotNull { describe(it, it in unreviewed) }.also { inventory = key to it }
     }
 
     fun homes(): Set<VisibleActivity> = homeRole.homes()
@@ -59,6 +69,20 @@ class AppCatalog(private val context: Context) {
         packageManager.getLaunchIntentForPackage(app)?.let(context::startActivity)
     }
 
+    private fun describe(app: String, isUnreviewed: Boolean): InstalledApp? = try {
+        val info = packageManager.getPackageInfo(app, 0)
+        InstalledApp(
+            app = app,
+            name = label(app),
+            isSystem = (info.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0,
+            isEssential = app in essential,
+            isUnreviewed = isUnreviewed,
+            installedAtMillis = info.firstInstallTime,
+        )
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
+    }
+
     private fun withIcon(): Set<String> {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return packageManager.queryIntentActivities(launcher, 0).map { it.activityInfo.packageName }.toSet()
@@ -69,4 +93,6 @@ class AppCatalog(private val context: Context) {
             .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
             .map { it.packageName }
             .toSet()
+
+    private data class InventoryKey(val unreviewed: Set<String>, val languages: String)
 }

@@ -67,10 +67,10 @@ class ParentControl(private val context: Context) {
         app.monitor.evaluateSoon()
     }
 
-    fun open(choice: UnlockChoice, inForce: InForce) {
+    fun open(choice: UnlockChoice, inForce: InForce, isWithCode: Boolean = false) {
         val now = app.time.now()
         app.store.update { it.copy(unlock = it.unlock.open(choice, inForce, it.rules.schedules, now)) }
-        app.notices.addOpening(Opening(inForce.mainReason, choice))
+        app.notices.addOpening(Opening(inForce.mainReason, choice), isWithCode)
         app.monitor.evaluateSoon()
     }
 

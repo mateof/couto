@@ -7,6 +7,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import io.github.mateof.couto.CoutoApp
+import io.github.mateof.couto.R
 import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.data.LocalState
 import io.github.mateof.couto.data.NoticeType
@@ -24,6 +25,7 @@ import io.github.mateof.couto.lock.LimitActivity
 import io.github.mateof.couto.lock.ScreenLock
 import io.github.mateof.couto.policy.AppliedChange
 import io.github.mateof.couto.policy.PolicyApplier
+import io.github.mateof.couto.trebello.replyToPanel
 import java.time.Duration
 import java.time.ZonedDateTime
 import kotlinx.coroutines.CoroutineDispatcher
@@ -37,6 +39,8 @@ data class DeviceSnapshot(
     val decision: Decision,
     val usage: DailyUsage,
     val hasUsageAccess: Boolean,
+    val state: LocalState = LocalState(),
+    val isScreenLocked: Boolean = false,
 )
 
 class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuard) {
@@ -46,7 +50,7 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
     private val time = app.time
     private val catalog = app.catalog
     private val owner = DeviceOwner(context)
-    private val meter = UsageMeter(app.storage.usageFile(), SystemUsageLog(context), SystemDeviceClock(context, time))
+    private val meter = UsageMeter(app.storage.usageFile(), SystemUsageLog(context), SystemDeviceClock(context, time)) { app.trebello.dayEnded(it) }
     private val applier =
         PolicyApplier(app.suspender, ScreenLock(context), app.roles, app.suspendedApps, SystemClock::elapsedRealtime) {
             Log.e("CoutoPolicy", "Android rejected a change", it)
@@ -118,15 +122,31 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
         val measured = measure(state)
         val now = time.now()
         val decision = decide(situation(state, review.inventory, measured, now))
-        val change = applier.apply(decision, canLockScreen = !crashGuard.isLockReleased())
-        current.value = DeviceSnapshot(now, decision, measured.usage, measured.hasAccess)
+        val canLockScreen = !crashGuard.isLockReleased()
+        val change = applier.apply(decision, canLockScreen)
+        val isScreenLocked = decision.screenLock != null && canLockScreen && change.isScreenLockApplied
+        val replied = reply(state, decision, lockError(decision, canLockScreen, change), now)
+        current.value = DeviceSnapshot(now, decision, measured.usage, measured.hasAccess, replied, isScreenLocked)
         attempt { showLimit(measured, change, decision) }
         attempt { warn(decision) }
         saveReviewed(review)
         meter.saveIfDue()
         report(decision, change, measured.hasAccess)
         app.storage.saveUnsaved()
+        attempt(app.trebello::phoneChanged)
         return delayUntilNext(decision, now)
+    }
+
+    private fun lockError(decision: Decision, canLockScreen: Boolean, change: AppliedChange): String? = when {
+        decision.screenLock != null && !canLockScreen -> context.getString(R.string.lock_failed_released)
+        !change.isScreenLockApplied -> context.getString(R.string.lock_failed_rejected)
+        else -> null
+    }
+
+    private fun reply(state: LocalState, decision: Decision, lockError: String?, now: ZonedDateTime): LocalState {
+        val replied = state.copy(lockReply = state.replyToPanel(decision, lockError, now.toInstant()))
+        store.update { if (it.panelOrder == state.panelOrder) it.copy(lockReply = replied.lockReply) else it }
+        return replied
     }
 
     private fun measure(state: LocalState): Measurement {

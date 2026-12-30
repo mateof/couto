@@ -12,7 +12,7 @@ const val RULES_LOST_LOCK_ID = "rules-lost"
 class StateStore(storage: Storage, private val wasSetUp: () -> Boolean) {
     private val file = storage.file(
         name = "state.json",
-        format = Format(LocalState::toJson, JSONObject::toLocalState, migrations = listOf(::withoutPanel)),
+        format = Format(LocalState::toJson, JSONObject::toLocalState, migrations = listOf(::withoutPanel, ::withoutReports)),
         hasBackup = true,
     )
     private val current = MutableStateFlow(load())
@@ -43,3 +43,6 @@ class StateStore(storage: Storage, private val wasSetUp: () -> Boolean) {
 }
 
 private fun withoutPanel(state: JSONObject): JSONObject = state.put("grants", JSONArray())
+
+private fun withoutReports(state: JSONObject): JSONObject =
+    state.put("ruleVersions", JSONObject()).put("requests", JSONArray())

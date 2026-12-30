@@ -2,12 +2,17 @@ package io.github.mateof.couto.data
 
 import io.github.mateof.couto.engine.AppAccess
 import io.github.mateof.couto.engine.DailyLimit
+import io.github.mateof.couto.engine.LiftedReason
+import io.github.mateof.couto.engine.LockOrder
 import io.github.mateof.couto.engine.TimeGrant
+import io.github.mateof.couto.engine.UnlockChoice
 import io.github.mateof.couto.monitor.CrashGuard
 import io.github.mateof.couto.security.BootTime
 import io.github.mateof.couto.security.CodeResult
 import io.github.mateof.couto.security.PinResult
 import io.github.mateof.couto.security.PinVault
+import io.github.mateof.couto.trebello.LinkStore
+import io.github.mateof.couto.trebello.TestBox
 import java.io.File
 import java.time.Duration
 import java.time.Instant
@@ -55,7 +60,55 @@ class SavedFormatsTest {
 
         store.update { it.copy(lockedHereAt = Instant.EPOCH) }
 
-        assertEquals(2, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
+        assertEquals(3, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
+    }
+
+    @Test
+    fun `a phone linked with 6442a69 keeps its lock its extra time and its link and has no codes yet`() {
+        val test = installed("6442a69")
+
+        repeat(2) {
+            val store = StateStore(test.open()) { true }
+            val links = LinkStore(test.open(), TestBox())
+            val link = checkNotNull(links.link.value)
+
+            assertFalse(store.state.value.areRulesLost)
+            assertEquals(LockOrder("it8iyr5t"), store.state.value.lock)
+            assertEquals("it8iyr5t", store.state.value.panelOrder?.id)
+            assertEquals(Duration.ofMinutes(10), store.state.value.grants.single().amount)
+            assertNull(store.state.value.lockReply)
+            assertEquals(emptyList<TimeRequest>(), store.state.value.requests)
+            assertFalse(link.isRevoked || link.hasUnlockCodes || link.isUnlockKeySent)
+            assertNull(links.unlockKey())
+            store.update { it.copy(lockedHereAt = Instant.EPOCH) }
+        }
+    }
+
+    @Test
+    fun `the notices of 6442a69 are kept and an opening with a code is added to them`() {
+        val test = installed("6442a69")
+
+        NoticeLog(test.open()) { Instant.EPOCH }.addOpening(Opening(LiftedReason.ORDER, UnlockChoice.UntilLockedAgain), isWithCode = true)
+
+        assertEquals(
+            listOf(NoticeType.APP_NOT_BLOCKED, NoticeType.OPENED_WITH_PIN, NoticeType.OPENED_WITH_CODE),
+            NoticeLog(test.open()) { Instant.EPOCH }.notices.value.map { it.type },
+        )
+    }
+
+    @Test
+    fun `everything the phone tells the panel survives being saved`() {
+        val test = TestStorage()
+        val state = LocalState(
+            isSetUp = true,
+            lockReply = LockReply("one", ReplyState.FAILED, Instant.EPOCH, "error"),
+            ruleVersions = mapOf("r1" to 7L),
+            requests = RequestStatus.entries.map { TimeRequest(Instant.EPOCH, "video", 30, it, 15, Instant.EPOCH) } + TimeRequest(Instant.EPOCH, null, 15),
+        )
+
+        StateStore(test.open()) { true }.update { state }
+
+        assertEquals(state, StateStore(test.open()) { true }.state.value)
     }
 
     @Test

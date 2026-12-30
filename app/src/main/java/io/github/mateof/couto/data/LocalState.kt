@@ -12,12 +12,36 @@ import java.time.ZonedDateTime
 
 data class PanelOrder(val id: String, val isActive: Boolean, val until: Instant?, val askedAt: Instant?)
 
+enum class ReplyState(val key: String) {
+    RECEIVED("recibido"),
+    APPLIED("aplicado"),
+    FAILED("fallido"),
+    OPENED("abierto_pin"),
+    ENDED("terminado"),
+}
+
+data class LockReply(val orderId: String, val state: ReplyState, val at: Instant, val error: String? = null)
+
+enum class RequestStatus { PENDING, APPROVED, REJECTED, NOT_ACCEPTED }
+
+data class TimeRequest(
+    val askedAt: Instant,
+    val app: String?,
+    val minutes: Int,
+    val status: RequestStatus = RequestStatus.PENDING,
+    val grantedMinutes: Int? = null,
+    val answeredAt: Instant? = null,
+)
+
 data class LocalState(
     val isSetUp: Boolean = false,
     val rules: RuleSet = RuleSet(),
     val lock: LockOrder? = null,
     val lockedHereAt: Instant? = null,
     val panelOrder: PanelOrder? = null,
+    val lockReply: LockReply? = null,
+    val ruleVersions: Map<String, Long> = emptyMap(),
+    val requests: List<TimeRequest> = emptyList(),
     val unlock: AdminUnlock = AdminUnlock(),
     val extra: ExtraTime? = null,
     val grants: List<TimeGrant> = emptyList(),

@@ -21,6 +21,7 @@ class UsageMeter(
     private val file: StoredFile<UsageRecord>,
     private val log: UsageLog,
     private val clock: DeviceClock,
+    private val onDayEnded: (DailyUsage) -> Unit = {},
 ) {
     private var record: UsageRecord? = null
     private var savedAtMillis: Long? = null
@@ -33,7 +34,7 @@ class UsageMeter(
         val previous = (record ?: load(wallNow)).notAfter(wallNow)
         record = previous
         if (!log.hasAccess) return previous.unmeasured(wallNow)
-        val measuring = Measuring(previous, rules, extra, essential, homes, clock.offsetMillis)
+        val measuring = Measuring(previous, rules, extra, essential, homes, clock.offsetMillis, onDayEnded)
         val events = log.between(previous.lastEventMillis + 1, wallNow)
         val bootedAt = if (previous.bootCount == clock.bootCount) previous.lastEventMillis else wallNow - clock.elapsedMillis
         events.filter { it.wallMillis < bootedAt }.forEach(measuring::register)
@@ -96,6 +97,7 @@ private class Measuring(
     private val essential: Set<String>,
     private val homes: Set<VisibleActivity>,
     private val offsetMillis: Long,
+    private val onDayEnded: (DailyUsage) -> Unit,
 ) {
     fun register(event: UsageEvent) {
         advance(event.wallMillis)
@@ -130,6 +132,7 @@ private class Measuring(
                 rules = rules,
                 extra = extra,
                 essential = essential,
+                onDayEnded = onDayEnded,
             ),
             measuredUntilMillis = until,
         )

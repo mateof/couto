@@ -31,9 +31,12 @@ import io.github.mateof.couto.policy.RoleKeeper
 import io.github.mateof.couto.security.BootTime
 import io.github.mateof.couto.security.KeystoreBox
 import io.github.mateof.couto.security.PinVault
+import io.github.mateof.couto.security.UnlockCodes
 import io.github.mateof.couto.trebello.AndroidPhone
 import io.github.mateof.couto.trebello.DeviceApi
 import io.github.mateof.couto.trebello.LinkStore
+import io.github.mateof.couto.trebello.Outbox
+import io.github.mateof.couto.trebello.Reports
 import io.github.mateof.couto.trebello.SyncPlan
 import io.github.mateof.couto.trebello.Trebello
 import java.time.Duration
@@ -50,7 +53,7 @@ open class CoutoApp : Application() {
     val time by lazy { TimeSource() }
     val storage by lazy { Storage(filesDir, noBackupFilesDir) }
     val store by lazy { StateStore(storage, wasSetUp = BaseRestrictions(this)::areApplied) }
-    val notices by lazy { NoticeLog(storage, time::instant) }
+    val notices by lazy { NoticeLog(storage, onAdded = { trebello.noticed(it) }, now = time::instant) }
     val releaseReport by lazy { ReleaseReport(storage) }
     val catalog by lazy { AppCatalog(this) }
     val suspender by lazy { createSuspender() }
@@ -67,15 +70,20 @@ open class CoutoApp : Application() {
         )
     }
     val pinVault by lazy { PinVault(storage, ::bootTime) { notices.add(NoticeType.PIN_FAILURES) } }
+    val unlockCodes by lazy { UnlockCodes(pinVault, SystemClock::elapsedRealtime) }
     val monitor by lazy { DeviceMonitor(this, crashGuard) }
 
     val trebello by lazy {
+        val phone = AndroidPhone(this)
+        val outbox = Outbox(storage, SystemClock::elapsedRealtime)
         Trebello(
             links = LinkStore(storage, KeystoreBox { Log.e("CoutoTrebello", "The Keystore failed", it) }),
             store = store,
             api = DeviceApi(SystemClock::elapsedRealtime),
             plan = SyncPlan(SystemClock::elapsedRealtime, Random::nextDouble),
-            phone = AndroidPhone(this),
+            phone = phone,
+            outbox = outbox,
+            reports = Reports(outbox, phone, SystemClock::elapsedRealtime),
         )
     }
 

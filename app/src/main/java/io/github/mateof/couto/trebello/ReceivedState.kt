@@ -3,6 +3,8 @@ package io.github.mateof.couto.trebello
 import io.github.mateof.couto.data.LocalState
 import io.github.mateof.couto.data.PanelOrder
 import io.github.mateof.couto.data.RULES_LOST_LOCK_ID
+import io.github.mateof.couto.data.RequestStatus
+import io.github.mateof.couto.data.TimeRequest
 import io.github.mateof.couto.engine.LockOrder
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.TimeGrant
@@ -13,14 +15,25 @@ import org.json.JSONObject
 
 private const val DEVICES = "dispositivos"
 private const val RULES = "reglas"
-private const val REQUESTS = "solicitudes"
-private val grantLifetime = Duration.ofDays(2)
-private val grantMinutes = 1L..1440L
+private val requestLifetime = Duration.ofDays(2)
+private val requestMinutes = 1L..1440L
+private val answers = mapOf(
+    "pendiente" to RequestStatus.PENDING,
+    "aprobada" to RequestStatus.APPROVED,
+    "rechazada" to RequestStatus.REJECTED,
+)
 
-data class ReceivedRequests(val ids: Set<String>, val grants: List<TimeGrant>, val isComplete: Boolean)
+data class ReceivedRules(val rules: RuleSet, val versions: Map<String, Long>)
+
+data class ReceivedRequests(
+    val ids: Set<String>,
+    val grants: List<TimeGrant>,
+    val fromPhone: List<TimeRequest>,
+    val isComplete: Boolean,
+)
 
 data class ReceivedState(
-    val rules: RuleSet?,
+    val rules: ReceivedRules?,
     val order: PanelOrder?,
     val requests: ReceivedRequests?,
     val problems: List<String>,
@@ -31,13 +44,14 @@ fun readState(body: JSONObject, deviceId: String): ReceivedState? {
     return StateReader(collections, incompleteCollections(body), deviceId).read()
 }
 
-fun LocalState.receiving(received: ReceivedState, now: Instant): LocalState =
-    withRules(received.rules).withOrder(received.order, now).withRequests(received.requests, now)
+fun LocalState.receiving(received: ReceivedState, now: Instant, unsentRequests: Set<Instant>): LocalState =
+    withRules(received.rules).withOrder(received.order, now).withRequests(received.requests, now, unsentRequests)
 
-private fun LocalState.withRules(received: RuleSet?): LocalState = when {
-    received == null -> this
-    areRulesLost -> copy(rules = received, areRulesLost = false, lock = lock?.takeUnless { it.id == RULES_LOST_LOCK_ID })
-    else -> copy(rules = received)
+private fun LocalState.withRules(received: ReceivedRules?): LocalState {
+    if (received == null) return this
+    val updated = copy(rules = received.rules, ruleVersions = received.versions)
+    if (!areRulesLost) return updated
+    return updated.copy(areRulesLost = false, lock = lock?.takeUnless { it.id == RULES_LOST_LOCK_ID })
 }
 
 private fun LocalState.withOrder(order: PanelOrder?, now: Instant): LocalState {
@@ -53,10 +67,19 @@ private fun LocalState.withOrder(order: PanelOrder?, now: Instant): LocalState {
     }
 }
 
-private fun LocalState.withRequests(received: ReceivedRequests?, now: Instant): LocalState {
+private fun LocalState.withRequests(received: ReceivedRequests?, now: Instant, unsent: Set<Instant>): LocalState {
     if (received == null) return this
     val unlisted = if (received.isComplete) emptyList() else grants.filter { it.requestId !in received.ids }
-    return copy(grants = (unlisted + received.grants).filter { it.at.isAfter(now - grantLifetime) })
+    val listed = received.fromPhone.map { it.askedAt }.toSet()
+    val onlyHere = requests.filter {
+        it.askedAt !in listed && (it.askedAt in unsent || it.status == RequestStatus.NOT_ACCEPTED || !received.isComplete)
+    }
+    return copy(
+        grants = (unlisted + received.grants).filter { it.at.isAfter(now - requestLifetime) },
+        requests = (onlyHere + received.fromPhone)
+            .filter { it.askedAt in unsent || (it.answeredAt ?: it.askedAt).isAfter(now - requestLifetime) }
+            .sortedBy { it.askedAt },
+    )
 }
 
 private fun incompleteCollections(body: JSONObject): Set<String> {
@@ -75,16 +98,17 @@ private class StateReader(
         val rules = readRules()
         val order = readOrder()
         val requests = readRequests()
-        return ReceivedState(rules, order, requests, problems)
+        return ReceivedState(rules, order, requests, problems.distinct())
     }
 
-    private fun readRules(): RuleSet? {
+    private fun readRules(): ReceivedRules? {
         val items = items(RULES)
         if (items == null || RULES in incomplete) {
             problems += RULES
             return null
         }
-        return combineRules(items.mapNotNull { understand(RULES, it) { item -> item.toReceivedRule(deviceId) } })
+        val received = items.mapNotNull { understand(RULES, it) { item -> item.toReceivedRule(deviceId) } }
+        return ReceivedRules(combineRules(received), received.associate { it.id to it.version })
     }
 
     private fun readOrder(): PanelOrder? {
@@ -106,6 +130,7 @@ private class StateReader(
         return ReceivedRequests(
             ids = items.mapNotNull { it.opt("id") as? String }.toSet(),
             grants = items.mapNotNull { understand(REQUESTS, it) { item -> item.toTimeGrant() } },
+            fromPhone = items.mapNotNull { understand(REQUESTS, it) { item -> item.toTimeRequest() } },
             isComplete = REQUESTS !in incomplete,
         )
     }
@@ -124,6 +149,19 @@ private class StateReader(
         null
     }
 
+    private fun JSONObject.toTimeRequest(): TimeRequest? {
+        val data = section("data")
+        if (data.textOrNull("origen") == "panel") return null
+        return TimeRequest(
+            askedAt = data.momentOrNull("pedidaEn") ?: throw Misunderstood("pedidaEn"),
+            app = data.textOrNull("paquete"),
+            minutes = data.wholeOrNull("minutos", requestMinutes)?.toInt() ?: throw Misunderstood("minutos"),
+            status = data.choice("estado", answers),
+            grantedMinutes = data.wholeOrNull("concedidos", requestMinutes)?.toInt(),
+            answeredAt = data.momentOrNull("contestadaEn"),
+        )
+    }
+
     private fun JSONObject.toTimeGrant(): TimeGrant? {
         val data = section("data")
         if (data.text("estado") != "aprobada") return null
@@ -131,7 +169,7 @@ private class StateReader(
             requestId = text("id"),
             at = data.momentOrNull("contestadaEn") ?: throw Misunderstood("contestadaEn"),
             app = data.textOrNull("concedidoPaquete"),
-            amount = Duration.ofMinutes(data.wholeOrNull("concedidos", grantMinutes) ?: throw Misunderstood("concedidos")),
+            amount = Duration.ofMinutes(data.wholeOrNull("concedidos", requestMinutes) ?: throw Misunderstood("concedidos")),
         )
     }
 }

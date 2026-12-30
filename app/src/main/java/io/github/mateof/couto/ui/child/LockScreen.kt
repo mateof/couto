@@ -97,6 +97,7 @@ fun LimitScreen(
         actions = {
             if (reason == BlockReason.NO_USAGE_ACCESS) UsageAccessButton()
             PrimaryButton(stringResource(R.string.back_home), onClick = onClose)
+            TimeRequests(requestTarget(app, reason), snapshot?.now)
             if (onEmergencyCall != null) SecondaryButton(stringResource(R.string.lock_emergency), onClick = onEmergencyCall)
             TextButton(onClick = onUnlock, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.unlock_as_admin), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
