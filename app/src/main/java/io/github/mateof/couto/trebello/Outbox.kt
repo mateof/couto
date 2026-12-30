@@ -18,13 +18,14 @@ const val REQUESTS = "solicitudes"
 const val NOTICES = "avisos"
 const val USAGE = "uso"
 const val INVENTORY = "inventarios"
+const val TRACK = "ubicaciones"
 const val LATEST = "actual"
 
 private const val MOST_OPERATIONS = 25
 private const val MOST_BYTES = 64 * 1024
 private const val MOST_REFUSALS = 20
 private const val SLOT_BYTES = 512 * 1024
-private val sendingOrder = listOf(KEYS, STATUS, ORDERS, REQUESTS, NOTICES, USAGE, INVENTORY)
+private val sendingOrder = listOf(KEYS, STATUS, ORDERS, REQUESTS, NOTICES, USAGE, INVENTORY, TRACK)
 private val mostEachMinute = mapOf(ORDERS to 10, REQUESTS to 10, NOTICES to 10)
 private val mostWaiting = mapOf(NOTICES to 500, USAGE to 30, REQUESTS to 50)
 private val shortestPause = Duration.ofSeconds(1)
@@ -65,10 +66,10 @@ class Outbox(storage: Storage, private val elapsedMillis: () -> Long) {
         save(content.copy(waiting = content.waiting.filterNot { it.collection == collection && it.key == key }))
 
     @Synchronized
-    fun nextBatch(first: Outgoing?): List<Outgoing> {
+    fun nextBatch(first: Outgoing?, last: List<Outgoing> = emptyList()): List<Outgoing> {
         val batch = mutableListOf<Outgoing>()
         var bytes = emptyBatchBytes
-        (listOfNotNull(first) + content.waiting).filterNot { isPaused(it.collection) }.sortedBy { sendingOrder.indexOf(it.collection) }.forEach { next ->
+        (listOfNotNull(first) + content.waiting + last).filterNot { isPaused(it.collection) }.sortedBy { sendingOrder.indexOf(it.collection) }.forEach { next ->
             val size = next.toOperation().toString().encodeToByteArray().size + 1
             val isAllowed = batch.count { it.collection == next.collection } < (mostEachMinute[next.collection] ?: MOST_OPERATIONS)
             val fits = batch.size < MOST_OPERATIONS && (batch.isEmpty() || bytes + size <= MOST_BYTES)
@@ -99,7 +100,7 @@ class Outbox(storage: Storage, private val elapsedMillis: () -> Long) {
     }
 
     @Synchronized
-    fun waitMillis(): Long? = content.waiting.map { it.collection }.distinct()
+    fun waitMillis(alsoWaiting: Set<String> = emptySet()): Long? = (alsoWaiting + content.waiting.map { it.collection })
         .map { ((pausedUntilMillis[it] ?: 0) - elapsedMillis()).coerceAtLeast(0) }
         .minOrNull()
 

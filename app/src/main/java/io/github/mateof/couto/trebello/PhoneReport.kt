@@ -42,6 +42,7 @@ data class PhoneFacts(
     val network: String,
     val permissions: Map<String, String>,
     val problems: List<String>,
+    val tracking: String? = null,
 )
 
 class PhoneReport(private val changing: JSONObject, private val steady: JSONObject, val usage: DailyUsage) {
@@ -70,7 +71,7 @@ fun reportOf(snapshot: DeviceSnapshot, lastOpening: Notice?, facts: PhoneFacts):
         .put("pantalla", screen(snapshot))
         .put("tiempo", dailyTime(snapshot))
         .put("desbloqueo", openingInEffect(snapshot, lastOpening) ?: JSONObject.NULL)
-        .put("aplicado", applied(snapshot))
+        .put("aplicado", applied(snapshot).put("seguimiento", facts.tracking))
         .put("errores", JSONArray(facts.problems.map { JSONObject().put("texto", it) })),
     usage = snapshot.usage,
 )

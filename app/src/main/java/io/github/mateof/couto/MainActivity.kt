@@ -63,6 +63,7 @@ class MainActivity : ProtectedActivity() {
         val snapshot by couto.monitor.snapshot.collectAsState()
         val notices by couto.notices.notices.collectAsState()
         val link by couto.trebello.link.collectAsState()
+        val sharing by couto.location.sharing.collectAsState()
         val visibleData = VisibleData(
             installedApps = installedApps,
             usedToday = snapshot?.takeIf { it.hasUsageAccess }?.usage?.total,
@@ -89,6 +90,8 @@ class MainActivity : ProtectedActivity() {
                 snapshot = current,
                 rules = state.rules,
                 unlock = state.unlock,
+                isTracked = sharing.tracking != null,
+                locatedAt = state.locatedAt,
                 onResumeRules = ParentControl(this)::resumeRules,
                 onRules = { screen = Screen.RULES },
                 onVisibility = { screen = Screen.VISIBILITY },

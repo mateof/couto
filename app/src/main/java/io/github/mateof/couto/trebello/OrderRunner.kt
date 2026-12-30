@@ -5,6 +5,9 @@ import io.github.mateof.couto.data.Storage
 import io.github.mateof.couto.data.getOrNull
 import io.github.mateof.couto.data.objects
 import io.github.mateof.couto.data.valueOrNull
+import io.github.mateof.couto.location.Located
+import io.github.mateof.couto.location.TrackLog
+import io.github.mateof.couto.location.toPanelJson
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -37,6 +40,7 @@ class OrderRunner(
     private val outbox: Outbox,
     private val reports: Reports,
     private val phone: PhoneSide,
+    private val track: TrackLog,
     private val elapsedMillis: () -> Long,
 ) {
     private val file = storage.file("orders.json", Format(List<OrderRecord>::toJson, JSONObject::toRecords))
@@ -80,6 +84,7 @@ class OrderRunner(
             }
         }
         synchronized(this) { accepted.map { it.order.id }.filter { it in refused } }.forEach(::abandon)
+        versions.keys.mapNotNull(::find).forEach(::forgetResult)
     }
 
     fun startReady() {
@@ -91,7 +96,7 @@ class OrderRunner(
         wake.trySend(Unit)
     }
 
-    suspend fun run(onAnswered: () -> Unit, deliver: suspend (Link) -> Unit) {
+    suspend fun run(onAnswered: () -> Unit, deliver: suspend (Link, orderId: String) -> Unit) {
         while (true) {
             val next = takeReady()
             if (next == null) {
@@ -112,7 +117,7 @@ class OrderRunner(
         file.delete()
     }
 
-    private suspend fun answerTo(next: AcceptedOrder, deliver: suspend (Link) -> Unit): JSONObject? = when {
+    private suspend fun answerTo(next: AcceptedOrder, deliver: suspend (Link, orderId: String) -> Unit): JSONObject? = when {
         !links.whileCurrent(next.link, { it }) {} -> failed("interrumpida")
         elapsedMillis() >= next.deadlineMillis -> expired()
         else -> try {
@@ -125,20 +130,35 @@ class OrderRunner(
         }
     }
 
-    private suspend fun execute(next: AcceptedOrder, deliver: suspend (Link) -> Unit): JSONObject? {
+    private suspend fun execute(next: AcceptedOrder, deliver: suspend (Link, orderId: String) -> Unit): JSONObject? {
         val problem = when (next.order.type) {
             OrderType.RING -> phone.ring()
             OrderType.REPORT -> phone.refreshReport()
+            OrderType.LOCATE -> return locate(next)
             OrderType.RELEASE -> {
                 val isStarted = phone.release { problem ->
                     finish(next.order.id, answer(problem))
-                    deliver(next.link)
+                    deliver(next.link, next.order.id)
                 }
                 return if (isStarted) null else failed("en_curso")
             }
         }
         links.whileCurrent(next.link, { it }, reports::renew)
         return answer(problem)
+    }
+
+    private suspend fun locate(next: AcceptedOrder): JSONObject = when (val located = phone.locate(track::last)) {
+        is Located.NotFound -> failed(located.problem)
+        is Located.Found -> {
+            if (located.isFresh) links.whileCurrent(next.link, { it }) { track.add(located.position) }
+            answer(problem = null).put("resultado", located.position.toPanelJson().put("reciente", located.isFresh))
+        }
+    }
+
+    private fun forgetResult(record: OrderRecord) {
+        val answer = record.answer?.let(::JSONObject)?.takeIf { it.has("resultado") } ?: return
+        answer.remove("resultado")
+        keep(record.copy(answer = answer.toString()))
     }
 
     private fun withdrawAllBut(listed: Set<String>) {

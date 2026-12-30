@@ -22,6 +22,9 @@ class Storage(
     val hasNewerData: StateFlow<Boolean> = newer.asStateFlow()
     val hasUnsavedChanges: StateFlow<Boolean> = unsaved.asStateFlow()
 
+    val hasRoom: Boolean
+        get() = disk.freeBytes(directory) >= FREE_BYTES_TO_RESERVE
+
     @Synchronized
     fun <T : Any> file(name: String, format: Format<T>, hasBackup: Boolean = false): StoredFile<T> {
         val copies = listOfNotNull(File(directory, name), File(backupDirectory, name).takeIf { hasBackup })
@@ -86,7 +89,7 @@ class Storage(
     }
 
     private fun restoreReserve() {
-        if (reserve.length() >= RESERVED_BYTES || disk.freeBytes(directory) < FREE_BYTES_TO_RESERVE) return
+        if (reserve.length() >= RESERVED_BYTES || !hasRoom) return
         tryOnce { disk.replace(reserve, ByteArray(RESERVED_BYTES) { it.toByte() }) }
     }
 

@@ -8,7 +8,10 @@ import io.github.mateof.couto.data.RequestStatus
 import io.github.mateof.couto.data.StateStore
 import io.github.mateof.couto.data.TestStorage
 import io.github.mateof.couto.engine.LockOrder
+import io.github.mateof.couto.engine.Position
+import io.github.mateof.couto.engine.Tracking
 import java.io.File
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -418,6 +421,127 @@ class SendingTest {
         notice("n1", NoticeType.STORAGE_FULL)
 
         assertEquals(emptyList<Outgoing>(), outbox.waiting)
+    }
+
+    private fun move(minutes: Int) = trebello.moved(Position(Instant.ofEpochMilli(SERVER_TIME + minutes * 60_000L), 42.0, -8.0, 9))
+
+    private fun tracked(tracking: String) = Answer(
+        200,
+        """{"serverTime":$SERVER_TIME,"truncated":[],"collections":{"dispositivos":[{"id":"d1","version":1,"data":{"seguimiento":$tracking}}],"reglas":[],"solicitudes":[]}}""",
+    )
+
+    @Test
+    fun `a route sends its hour whole at most once a minute`() {
+        pair()
+        server.batches.clear()
+
+        move(0)
+        sync(minutes = 1)
+        move(1)
+        sync(minutes = 0)
+        assertEquals(1, sent(TRACK).size)
+        sync(minutes = 1)
+
+        assertEquals(2, sent(TRACK).size)
+        assertEquals(2, sent(TRACK).last().getJSONObject("data").getJSONArray("puntos").length())
+        assertEquals(1, sent(TRACK).map { it.getString("key") }.toSet().size)
+        val batches = server.batches.size
+        sync(minutes = 1)
+        assertEquals(batches, server.batches.size)
+    }
+
+    @Test
+    fun `with the screen off the last position of a route does not wait for the next routine`() {
+        pair()
+        phone.isInteractive = false
+        move(0)
+        sync(minutes = 5)
+        move(1)
+        sync(minutes = 0)
+
+        sync(minutes = 1)
+
+        assertEquals(2, sent(TRACK).last().getJSONObject("data").getJSONArray("puntos").length())
+    }
+
+    @Test
+    fun `a week of positions without network waits behind everything else and leaves nothing out`() {
+        pair()
+        server.batches.clear()
+        repeat(7 * 24) { move(it * 60) }
+        repeat(12) { notice("n$it") }
+        trebello.askForTime(null, 15)
+
+        sync()
+
+        val first = server.batches.first().operations.map { it.getString("collection") }
+        assertEquals(listOf(REQUESTS) + List(10) { NOTICES }, first.filter { it != TRACK && it != STATUS && it != USAGE })
+        assertEquals(first.size - first.count { it == TRACK }, first.indexOf(TRACK))
+        assertTrue(outbox.waiting.none { it.collection == TRACK })
+        repeat(30) { sync() }
+        assertEquals(12, sent(NOTICES).size)
+        assertEquals(7 * 24, sent(TRACK).map { it.getString("key") }.toSet().size)
+        assertEquals(sent(TRACK).size, sent(TRACK).map { it.getString("key") }.toSet().size)
+    }
+
+    @Test
+    fun `positions that the server refuses are told and do not stop the rest nor are repeated`() {
+        pair()
+        server.answerBatch = refusing(TRACK, 403, "forbidden")
+        move(0)
+        notice("one")
+
+        repeat(3) { sync() }
+
+        assertEquals(1, sent(TRACK).size)
+        assertEquals(1, sent(NOTICES).size)
+        assertEquals(listOf(TRACK), trebello.refusals.value.map { it.collection })
+    }
+
+    @Test
+    fun `the phone follows its route only while the panel asks for it and it is linked`() {
+        assertNull(trebello.trackingInEffect())
+        pair()
+        assertNull(trebello.trackingInEffect())
+
+        sync(tracked("""{"activo":true,"id":"7fa1","desde":1}"""), minutes = 10)
+        open()
+        assertEquals(Tracking("7fa1", Duration.ofMinutes(1)), trebello.trackingInEffect())
+        sync(tracked("""{"activo":false,"id":"7fa1"}"""), minutes = 10)
+        assertNull(trebello.trackingInEffect())
+        sync(tracked("""{"activo":true,"id":"8","cada":30}"""), minutes = 10)
+        assertEquals(Tracking("8", Duration.ofSeconds(30)), trebello.trackingInEffect())
+        sync(tracked("null"), minutes = 10)
+        assertNull(trebello.trackingInEffect())
+    }
+
+    @Test
+    fun `unlinking or being revoked stops the route and deletes the positions`() {
+        listOf({ trebello.forget() }, { sync(Answer(401, """{"error":"device_revoked"}"""), minutes = 10) }).forEach { end ->
+            pair()
+            sync(tracked("""{"activo":true,"id":"7fa1"}"""), minutes = 10)
+            server.answerBatch = { Answer(500, "oops") }
+            move(0)
+            assertTrue(storage.main.list().orEmpty().any { it.startsWith("track-") })
+
+            end()
+
+            assertNull(trebello.trackingInEffect())
+            assertTrue(storage.main.list().orEmpty().none { it.startsWith("track-") })
+            server.answerBatch = answerEach { null }
+        }
+    }
+
+    @Test
+    fun `unlinking deletes the positions and the route at once`() {
+        pair()
+        sync(tracked("""{"activo":true,"id":"7fa1"}"""), minutes = 10)
+        move(0)
+
+        trebello.forget()
+
+        assertTrue(storage.main.list().orEmpty().none { it.startsWith("track-") })
+        assertNull(store.state.value.tracking)
     }
 
     @Test

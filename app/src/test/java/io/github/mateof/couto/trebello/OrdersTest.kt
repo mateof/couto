@@ -3,6 +3,8 @@ package io.github.mateof.couto.trebello
 import io.github.mateof.couto.data.LocalState
 import io.github.mateof.couto.data.StateStore
 import io.github.mateof.couto.data.TestStorage
+import io.github.mateof.couto.engine.Position
+import io.github.mateof.couto.location.Located
 import java.io.File
 import java.time.Duration
 import java.time.Instant
@@ -179,6 +181,73 @@ class OrdersTest {
     }
 
     @Test
+    fun `releasing is confirmed even when the phone has already sent all the orders of this minute`() {
+        val rings = List(14) { order("sonar", "ring$it", createdAt = SERVER_TIME - 20 + it) }
+        receive(*rings.toTypedArray(), order("liberar"))
+        waitUntil { phone.actions.size == 10 }
+
+        elapsed += MINUTE + 1_000
+        sync()
+
+        waitUntil { "release" in phone.actions }
+        waitUntil { trebello.link.value == null }
+        assertEquals(listOf("enviada", "confirmada"), statuses())
+    }
+
+    @Test
+    fun `the answer to where the phone is has the position and the hour is sent too`() {
+        phone.located = Located.Found(Position(Instant.ofEpochMilli(SERVER_TIME), 42.1, -8.2, 9), isFresh = true)
+
+        receive(order("ubicar"))
+
+        waitFor("enviada", "confirmada")
+        assertSameJson("""{"en":$SERVER_TIME,"lat":42.1,"lon":-8.2,"precision":9,"reciente":true}""", answers().last().getJSONObject("resultado"))
+        assertEquals(SERVER_TIME, answers().last().getLong("hechaEn"))
+        waitUntil { server.batches.flatMap { it.operations }.any { it.getString("collection") == TRACK } }
+        waitUntil { "resultado" !in File(storage.main, "orders.json").readText() }
+        receive(order("ubicar"))
+        assertEquals(listOf("locate"), phone.actions)
+    }
+
+    @Test
+    fun `an old position is answered but does not enter the route`() {
+        phone.located = Located.Found(Position(Instant.ofEpochMilli(SERVER_TIME - MINUTE), 42.1, -8.2, 9), isFresh = false)
+
+        receive(order("ubicar"))
+
+        waitFor("enviada", "confirmada")
+        assertFalse(answers().last().getJSONObject("resultado").getBoolean("reciente"))
+        sync()
+        assertTrue(server.batches.flatMap { it.operations }.none { it.getString("collection") == TRACK })
+    }
+
+    @Test
+    fun `when nobody knows where the phone is the order says why`() {
+        phone.located = Located.NotFound("ubicacion_apagada")
+
+        receive(order("ubicar"))
+
+        waitFor("enviada", "fallida")
+        assertEquals("ubicacion_apagada", answers().last().getString("error"))
+    }
+
+    @Test
+    fun `a position found after unlinking is thrown away`() {
+        val looking = CompletableFuture<Unit>()
+        phone.whileActing = { looking.await() }
+        phone.located = Located.Found(Position(Instant.ofEpochMilli(SERVER_TIME), 42.1, -8.2, 9), isFresh = true)
+        receive(order("ubicar"))
+        waitUntil { phone.actions == listOf("locate") }
+
+        trebello.forget()
+        looking.complete(Unit)
+
+        Thread.sleep(300)
+        assertTrue(storage.main.list().orEmpty().none { it.startsWith("track-") || it.startsWith("orders") })
+        assertEquals(emptyList<Outgoing>(), outbox.waiting)
+    }
+
+    @Test
     fun `a release that cannot be finished says why and keeps the link`() {
         phone.problem = "apps_en_pausa"
 
@@ -299,6 +368,34 @@ class OrdersTest {
             assertEquals(type, emptyList<String>(), statuses(type))
             assertEquals(type, emptyList<String>(), phone.actions)
             assertEquals("caducada", panel.getValue(type).getJSONObject("data").getString("estado"))
+        }
+    }
+
+    @Test
+    fun `an order already done is confirmed even when the list no longer shows it`() {
+        receive(order("sonar", "first"))
+        waitFor("enviada", "confirmada", id = "first")
+        server.answerBatch = { Answer(500, "oops") }
+        receive(order("sonar", "first"))
+        assertEquals(listOf("confirmada"), outbox.waiting.filter { it.collection == ORDERS }.map { JSONObject(it.data).getString("estado") })
+        server.batches.clear()
+        server.answerBatch = ::savePanel
+
+        receive()
+
+        waitFor("confirmada", id = "first")
+    }
+
+    @Test
+    fun `an answer that does not say the version of the order does not let it be done`() {
+        listOf("liberar", "sonar", "informar").forEach { type ->
+            server.answerBatch = answerEach { """{"ok":true,"id":"$type"}""".takeIf { _ -> it.getString("collection") == ORDERS } }
+
+            receive(order(type, type))
+
+            waitFor("enviada", "caducada", id = type)
+            Thread.sleep(200)
+            assertEquals(type, emptyList<String>(), phone.actions)
         }
     }
 
@@ -567,14 +664,14 @@ class OrdersTest {
             """{"id":"e","updatedAt":$SERVER_TIME,"data":null}""", """{"id":7,"updatedAt":$SERVER_TIME,"data":{"tipo":"liberar"}}""", """{"id":"g","updatedAt":$SERVER_TIME,"data":{"tipo":"liberar","pedidaEn":$SERVER_TIME,"vigencia":600,"estado":"creada"}}""",
             """{"id":"f","data":{"tipo":"liberar","pedidaEn":$SERVER_TIME,"vigencia":600,"estado":"creada"}}""", "null", "[]",
         )
-        val all = state(order("ubicar", "x"), order("desinstalar", "y"), order("actualizar", "z"), *strange.toTypedArray(), order("sonar"))
+        val all = state(order("desinstalar", "y"), order("actualizar", "z"), *strange.toTypedArray(), order("sonar"))
         server.answerState = { all }
         sync()
 
         waitUntil { "confirmada" in statuses() }
         assertEquals(setOf("o1"), server.batches.flatMap { it.operations }.filter { it.getString("collection") == ORDERS }.map { it.getString("id") }.toSet())
         assertEquals(listOf("ring"), phone.actions)
-        assertTrue(trebello.status.value.misunderstood.none { "/x" in it || "/y" in it || "/z" in it })
+        assertTrue(trebello.status.value.misunderstood.none { "/y" in it || "/z" in it })
         assertTrue("ordenes/a: tipo" in trebello.status.value.misunderstood)
     }
 

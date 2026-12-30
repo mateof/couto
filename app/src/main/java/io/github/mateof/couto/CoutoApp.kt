@@ -16,6 +16,12 @@ import io.github.mateof.couto.data.Storage
 import io.github.mateof.couto.data.statusAfterInterruption
 import io.github.mateof.couto.data.suspendedApps
 import io.github.mateof.couto.data.valueOrNull
+import io.github.mateof.couto.location.LocationAccess
+import io.github.mateof.couto.location.LocationNotifier
+import io.github.mateof.couto.location.LocationService
+import io.github.mateof.couto.location.LocationSharing
+import io.github.mateof.couto.location.LocationSource
+import io.github.mateof.couto.location.TrackLog
 import io.github.mateof.couto.lock.ScreenLock
 import io.github.mateof.couto.monitor.CrashGuard
 import io.github.mateof.couto.monitor.DeviceMonitor
@@ -43,6 +49,7 @@ import io.github.mateof.couto.trebello.SyncPlan
 import io.github.mateof.couto.trebello.Trebello
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,7 +82,14 @@ open class CoutoApp : Application() {
     val unlockCodes by lazy { UnlockCodes(pinVault, SystemClock::elapsedRealtime) }
     val monitor by lazy { DeviceMonitor(this, crashGuard) }
 
+    val positions by lazy { LocationSource(this, time) }
+    val location by lazy {
+        val notifier = LocationNotifier(this)
+        LocationSharing(store, LocationAccess(this), positions, time::instant, showService = { LocationService.start(this) }, showAsked = notifier::showAsked)
+    }
+
     val trebello by lazy {
+        val track = TrackLog(storage, ZoneId::systemDefault)
         val phone = AndroidPhone(this)
         val outbox = Outbox(storage, SystemClock::elapsedRealtime)
         val links = LinkStore(storage, KeystoreBox { Log.e("CoutoTrebello", "The Keystore failed", it) })
@@ -90,7 +104,8 @@ open class CoutoApp : Application() {
             outbox = outbox,
             reports = reports,
             events = EventStream(links, api, phone, SystemClock::elapsedRealtime, Random::nextDouble),
-            orders = OrderRunner(storage, links, outbox, reports, phone, SystemClock::elapsedRealtime),
+            orders = OrderRunner(storage, links, outbox, reports, phone, track, SystemClock::elapsedRealtime),
+            track = track,
         )
     }
 

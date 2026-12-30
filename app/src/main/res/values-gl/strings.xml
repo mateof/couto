@@ -55,6 +55,15 @@
     <string name="hidden_typing">O que escribes ou buscas</string>
     <string name="hidden_screen">A túa pantalla, a túa cámara nin o teu micrófono</string>
     <string name="hidden_location">Onde estás</string>
+    <string name="visible_location">Onde está este móbil, só cando a túa familia o pide ou segue o seu percorrido. Couto sempre te avisa</string>
+    <string name="location_channel">Localización</string>
+    <string name="tracking_title">Compartindo a localización coa túa familia</string>
+    <string name="tracking_text">A túa familia ve por onde vai este móbil ata que o desactive.</string>
+    <string name="locating_title">Enviando a localización á túa familia</string>
+    <string name="locating_text">A túa familia preguntou onde está este móbil.</string>
+    <string name="asked_location_title">A túa familia preguntou onde está este móbil</string>
+    <string name="asked_location_text">Toca para ver máis en Couto.</string>
+    <string name="asked_location_at">Ás %1$s.</string>
     <string name="lock_title">O móbil está en pausa</string>
     <string name="lock_text">Seguirá en pausa ata que a túa familia o reactive.</string>
     <string name="lock_until">Poderás volver usalo ás %1$s.</string>

@@ -5,6 +5,7 @@ import io.github.mateof.couto.engine.DailyLimit
 import io.github.mateof.couto.engine.LiftedReason
 import io.github.mateof.couto.engine.LockOrder
 import io.github.mateof.couto.engine.TimeGrant
+import io.github.mateof.couto.engine.Tracking
 import io.github.mateof.couto.engine.UnlockChoice
 import io.github.mateof.couto.monitor.CrashGuard
 import io.github.mateof.couto.security.BootTime
@@ -15,7 +16,10 @@ import io.github.mateof.couto.trebello.LinkStore
 import io.github.mateof.couto.trebello.NOTICES
 import io.github.mateof.couto.trebello.ORDERS
 import io.github.mateof.couto.trebello.Outbox
+import io.github.mateof.couto.trebello.STATUS
 import io.github.mateof.couto.trebello.TestBox
+import io.github.mateof.couto.trebello.TestPhone
+import io.github.mateof.couto.trebello.trebelloIn
 import java.io.File
 import java.time.Duration
 import java.time.Instant
@@ -64,7 +68,7 @@ class SavedFormatsTest {
 
         store.update { it.copy(lockedHereAt = Instant.EPOCH) }
 
-        assertEquals(3, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
+        assertEquals(4, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
     }
 
     @Test
@@ -132,6 +136,38 @@ class SavedFormatsTest {
         assertEquals(AppAccess.BLOCKED, state.rules.apps["org.example.video"])
         assertFalse(checkNotNull(LinkStore(test.open(), TestBox()).link.value).isRevoked)
         assertEquals(listOf(NoticeType.APP_NOT_BLOCKED, NoticeType.PIN_FAILURES), NoticeLog(test.open()) { Instant.EPOCH }.notices.value.map { it.type })
+    }
+
+    @Test
+    fun `a phone linked with bf431a4 keeps everything and follows no route`() {
+        val test = installed("bf431a4")
+
+        val store = StateStore(test.open()) { true }
+
+        assertFalse(store.state.value.areRulesLost)
+        assertEquals(AppAccess.BLOCKED, store.state.value.rules.apps["org.example.video"])
+        assertEquals("thi98mvv", store.state.value.lockReply?.orderId)
+        assertNull(store.state.value.tracking ?: store.state.value.locatedAt)
+        assertFalse(store.state.value.isLocationBorrowed)
+        assertFalse(checkNotNull(LinkStore(test.open(), TestBox()).link.value).isRevoked)
+        assertEquals(listOf(ORDERS, ORDERS, STATUS), Outbox(test.open()) { 0 }.waiting.map { it.collection })
+        val changed = store.state.value.copy(tracking = Tracking("7fa1", Duration.ofSeconds(30)), locatedAt = Instant.EPOCH, isLocationBorrowed = true)
+        store.update { changed }
+        assertEquals(changed, StateStore(test.open()) { true }.state.value)
+        assertEquals(4, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
+    }
+
+    @Test
+    fun `the orders that bf431a4 left halfway are not done again`() {
+        val test = installed("bf431a4")
+        val storage = test.open()
+        val outbox = Outbox(storage) { 0 }
+
+        trebelloIn(storage, StateStore(storage) { true }, LinkStore(storage, TestBox()), outbox, TestPhone()) { 0 }
+
+        assertTrue(outbox.waiting.none { it.collection == ORDERS })
+        val answers = JSONObject(File(test.main, "orders.json").readText()).getJSONArray("orders").let { list -> List(list.length()) { list.getJSONObject(it).getString("answer") } }
+        assertEquals(listOf("confirmada", "confirmada", "fallida", "fallida"), answers.map { JSONObject(it).getString("estado") })
     }
 
     @Test

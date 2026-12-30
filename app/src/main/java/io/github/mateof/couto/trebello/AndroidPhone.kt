@@ -18,6 +18,8 @@ import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.apps.InstalledApp
 import io.github.mateof.couto.control.ParentControl
 import io.github.mateof.couto.engine.ClockAnchor
+import io.github.mateof.couto.engine.Position
+import io.github.mateof.couto.location.Located
 import io.github.mateof.couto.monitor.DeviceSnapshot
 import io.github.mateof.couto.policy.ReleaseResult
 import io.github.mateof.couto.ui.setup.BatteryExemption
@@ -82,6 +84,8 @@ class AndroidPhone(private val app: CoutoApp) : PhoneSide {
         return if (fresh == null) "sin_estado" else null
     }
 
+    override suspend fun locate(lastRecorded: () -> Position?): Located = app.location.locate(lastRecorded).also { app.monitor.evaluateSoon() }
+
     override suspend fun release(onFinished: suspend (problem: String?) -> Unit): Boolean {
         val release = ParentControl(app).release { onFinished(problemOf(it)) } ?: return false
         release.join()
@@ -111,9 +115,10 @@ class AndroidPhone(private val app: CoutoApp) : PhoneSide {
                 "uso" to permission(snapshot.hasUsageAccess),
                 "notificaciones" to permission(notifications.areNotificationsEnabled()),
                 "bateria" to permission(BatteryExemption.isGranted(app)),
-                "ubicacion" to "no_disponible",
+                "ubicacion" to app.location.permission,
             ),
             problems = problems(snapshot),
+            tracking = app.location.appliedTracking,
         )
     }
 

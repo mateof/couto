@@ -42,8 +42,10 @@ import io.github.mateof.couto.ui.pausedText
 import io.github.mateof.couto.ui.setup.UsageAccessButton
 import io.github.mateof.couto.ui.timeText
 import java.time.Duration
+import java.time.Instant
 
 private val soon = Duration.ofMinutes(10)
+private val locatedRecently = Duration.ofHours(12)
 
 @Composable
 fun NotReadyScreen() {
@@ -57,6 +59,8 @@ fun HomeScreen(
     snapshot: DeviceSnapshot,
     rules: RuleSet,
     unlock: AdminUnlock,
+    isTracked: Boolean,
+    locatedAt: Instant?,
     onResumeRules: () -> Unit,
     onRules: () -> Unit,
     onVisibility: () -> Unit,
@@ -64,6 +68,7 @@ fun HomeScreen(
 ) {
     val decision = snapshot.decision
     Page(stringResource(R.string.app_name), onBack = null) {
+        LocationCard(isTracked, locatedAt?.takeIf { it.isAfter(snapshot.now.toInstant() - locatedRecently) })
         if (!snapshot.hasUsageAccess) {
             StatusCard(R.drawable.ic_info, stringResource(R.string.no_access_title), stringResource(R.string.no_access_text))
             UsageAccessButton()
@@ -88,6 +93,14 @@ fun HomeScreen(
             NavigationRow(stringResource(R.string.visibility_title), onClick = onVisibility)
             NavigationRow(stringResource(R.string.for_parents), onClick = onParents)
         }
+    }
+}
+
+@Composable
+private fun LocationCard(isTracked: Boolean, locatedAt: Instant?) {
+    if (isTracked) StatusCard(R.drawable.ic_location, stringResource(R.string.tracking_title), stringResource(R.string.tracking_text))
+    if (locatedAt != null) {
+        StatusCard(R.drawable.ic_location, stringResource(R.string.asked_location_title), stringResource(R.string.asked_location_at, timeText(locatedAt)))
     }
 }
 

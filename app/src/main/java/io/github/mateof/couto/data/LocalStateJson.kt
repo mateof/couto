@@ -13,6 +13,7 @@ import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.Schedule
 import io.github.mateof.couto.engine.ScheduleKind
 import io.github.mateof.couto.engine.TimeGrant
+import io.github.mateof.couto.engine.Tracking
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
@@ -35,6 +36,9 @@ fun LocalState.toJson() = JSONObject()
     .put("knownApps", inventory.known.toJsonStrings())
     .put("unreviewedApps", inventory.unreviewed.toJsonStrings())
     .put("areRulesLost", areRulesLost)
+    .put("tracking", tracking?.toJson())
+    .put("locatedAt", locatedAt?.toEpochMilli())
+    .put("isLocationBorrowed", isLocationBorrowed)
 
 fun JSONObject.toLocalState() = LocalState(
     isSetUp = getBoolean("isSetUp"),
@@ -50,6 +54,9 @@ fun JSONObject.toLocalState() = LocalState(
     grants = objects("grants").map { it.toTimeGrant() },
     inventory = AppInventory(strings("knownApps"), strings("unreviewedApps")),
     areRulesLost = getOr("areRulesLost", false, JSONObject::getBoolean),
+    tracking = getOrNull("tracking", JSONObject::getJSONObject)?.toTracking(),
+    locatedAt = getOrNull("locatedAt", JSONObject::instant),
+    isLocationBorrowed = getOr("isLocationBorrowed", false, JSONObject::getBoolean),
 )
 
 private fun RuleSet.toJson() = JSONObject()
@@ -92,6 +99,10 @@ private fun JSONObject.toSchedule() = Schedule(
     end = LocalTime.parse(getString("end")),
     allowedApps = strings("allowedApps"),
 )
+
+private fun Tracking.toJson() = JSONObject().put("id", id).put("every", every.toMillis())
+
+private fun JSONObject.toTracking() = Tracking(getString("id"), duration("every"))
 
 private fun LockOrder.toJson() = JSONObject().put("id", id).put("until", until?.toEpochMilli())
 

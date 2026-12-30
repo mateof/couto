@@ -6,6 +6,10 @@ import io.github.mateof.couto.data.StateStore
 import io.github.mateof.couto.data.TimeRequest
 import io.github.mateof.couto.engine.ClockAnchor
 import io.github.mateof.couto.engine.DailyUsage
+import io.github.mateof.couto.engine.Position
+import io.github.mateof.couto.engine.Tracking
+import io.github.mateof.couto.location.Located
+import io.github.mateof.couto.location.TrackLog
 import io.github.mateof.couto.security.UnlockKey
 import java.io.Closeable
 import java.security.GeneralSecurityException
@@ -64,6 +68,8 @@ interface PhoneSide {
 
     suspend fun refreshReport(): String?
 
+    suspend fun locate(lastRecorded: () -> Position?): Located
+
     suspend fun release(onFinished: suspend (problem: String?) -> Unit): Boolean
 
     fun reportFailure(error: Exception)
@@ -79,8 +85,9 @@ class Trebello(
     private val reports: Reports,
     private val events: EventStream,
     private val orders: OrderRunner,
+    private val track: TrackLog,
 ) {
-    private val uploader = Uploader(links, outbox, store, api, orders)
+    private val uploader = Uploader(links, outbox, store, api, orders, track)
     private val turn = Mutex()
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val current = MutableStateFlow(SyncStatus())
@@ -94,7 +101,7 @@ class Trebello(
 
     suspend fun run(): Unit = coroutineScope {
         launch { events.run(::followed, ::syncSoon) }
-        launch { orders.run(::sendSoon, ::deliverAnswers) }
+        launch { orders.run(::sendSoon, ::deliverAnswer) }
         while (true) {
             syncOnce()
             val waitMillis = if (canSync()) plan.waitMillis else null
@@ -141,6 +148,16 @@ class Trebello(
         if (isAsked) sendSoon()
     }
 
+    fun trackingInEffect(): Tracking? {
+        val isLinked = link.value?.isRevoked == false
+        if (isLinked) track.forgetOld(phone.now()) else track.clear()
+        return store.state.value.tracking.takeIf { isLinked }
+    }
+
+    fun moved(position: Position) {
+        if (links.whileLinked { track.add(position) }) sendSoon()
+    }
+
     fun unlockKey(): UnlockKey? = links.unlockKey()
 
     suspend fun syncIfDue() {
@@ -178,6 +195,7 @@ class Trebello(
         forgetReported()
         etag = null
         current.value = SyncStatus()
+        phone.rulesChanged()
         wake.trySend(Unit)
     }
 
@@ -191,10 +209,10 @@ class Trebello(
         wake.trySend(Unit)
     }
 
-    private suspend fun deliverAnswers(link: Link) {
+    private suspend fun deliverAnswer(link: Link, orderId: String) {
         val delivery = CoroutineScope(Dispatchers.IO).launch {
             try {
-                turn.withLock { links.token(link)?.let { uploader.upload(link, it) } }
+                turn.withLock { links.token(link)?.let { uploader.deliver(link, it, orderId) } }
             } catch (error: RuntimeException) {
                 phone.reportFailure(error)
             }
@@ -205,8 +223,9 @@ class Trebello(
     private fun forgetReported() {
         orders.clear()
         outbox.clear()
+        track.clear()
         reports.startAgain()
-        store.update { it.copy(requests = emptyList(), ruleVersions = emptyMap(), lockReply = null) }
+        store.update { it.copy(requests = emptyList(), ruleVersions = emptyMap(), lockReply = null, tracking = null) }
     }
 
     private fun canSync() = link.value?.isRevoked == false && store.state.value.isSetUp
@@ -265,7 +284,7 @@ class Trebello(
         events.checkConnection()
         if (!canSync()) return
         if (failure == null) {
-            plan.succeeded(phone.isInteractive, outbox.waitMillis())
+            plan.succeeded(phone.isInteractive, outbox.waitMillis(if (track.hasWaiting) setOf(TRACK) else emptySet()))
             current.value = current.value.copy(lastSync = phone.now(), problem = null)
         } else {
             plan.failed(phone.isInteractive, failure.retryAfter)

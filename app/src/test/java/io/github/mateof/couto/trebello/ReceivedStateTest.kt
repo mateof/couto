@@ -14,6 +14,7 @@ import io.github.mateof.couto.engine.NewApps
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.Schedule
 import io.github.mateof.couto.engine.ScheduleKind
+import io.github.mateof.couto.engine.Tracking
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -22,6 +23,7 @@ import java.time.ZoneId
 import kotlin.random.Random
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -90,6 +92,22 @@ class ReceivedStateTest {
             received.rules?.rules,
         )
         assertEquals(emptyList<String>(), received.problems)
+    }
+
+    @Test
+    fun `a route that cannot be understood is told and changes neither the lock nor the route there was`() {
+        val following = before.copy(tracking = Tracking("one", Duration.ofMinutes(1)))
+        listOf("""{"activo":"yes","id":"2"}""", """{"activo":true}""", """{"activo":true,"id":"2","cada":29}""", """{"activo":true,"id":"2","cada":3601}""", "[]").forEach { asked ->
+            val body = body(order = order("lock"))
+            body.getJSONObject("collections").getJSONArray("dispositivos").getJSONObject(0).getJSONObject("data").put("seguimiento", JSONTokener(asked).nextValue())
+
+            val received = read(body)
+            val after = following.receiving(received, now, emptySet())
+
+            assertEquals(asked, 1, received.problems.size)
+            assertEquals(asked, following.tracking, after.tracking)
+            assertEquals(asked, "lock", after.lock?.id)
+        }
     }
 
     @Test

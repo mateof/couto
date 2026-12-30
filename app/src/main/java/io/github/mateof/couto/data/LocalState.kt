@@ -6,6 +6,7 @@ import io.github.mateof.couto.engine.ExtraTime
 import io.github.mateof.couto.engine.LockOrder
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.TimeGrant
+import io.github.mateof.couto.engine.Tracking
 import io.github.mateof.couto.engine.with
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -47,6 +48,9 @@ data class LocalState(
     val grants: List<TimeGrant> = emptyList(),
     val inventory: AppInventory = AppInventory(),
     val areRulesLost: Boolean = false,
+    val tracking: Tracking? = null,
+    val locatedAt: Instant? = null,
+    val isLocationBorrowed: Boolean = false,
 ) {
     fun inventoryOver(installed: Set<String>): AppInventory =
         if (areRulesLost && inventory == AppInventory()) AppInventory(known = installed) else inventory

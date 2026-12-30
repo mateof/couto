@@ -48,12 +48,12 @@ fun decisionOf(state: LocalState, usage: DailyUsage = usedToday) = decide(
     ),
 )
 
-fun phoneReport(state: LocalState = LocalState(), battery: Int = 80, usage: DailyUsage = usedToday, lastOpening: Notice? = null): PhoneReport {
+fun phoneReport(state: LocalState = LocalState(), battery: Int = 80, usage: DailyUsage = usedToday, lastOpening: Notice? = null, tracking: String? = null): PhoneReport {
     val decision = decisionOf(state, usage)
     return reportOf(
         DeviceSnapshot(PHONE_NOW, decision, usage, hasUsageAccess = true, state = state, isScreenLocked = decision.screenLock != null),
         lastOpening,
-        PhoneFacts("1.2.3", "15", "Model", battery, isCharging = false, network = "wifi", permissions = mapOf("uso" to "ok"), problems = listOf("problem")),
+        PhoneFacts("1.2.3", "15", "Model", battery, isCharging = false, network = "wifi", permissions = mapOf("uso" to "ok"), problems = listOf("problem"), tracking = tracking),
     )
 }
 
@@ -84,6 +84,13 @@ class PhoneReportTest {
         assertEquals("""[{"texto":"problem"}]""", status.getJSONArray("errores").toString())
         assertEquals(listOf("wifi", "1.2.3", "15", "Model", "Europe/Madrid"), listOf("red", "versionApp", "android", "modelo", "zonaHoraria").map(status::getString))
         assertTrue(status.isNull("desbloqueo"))
+    }
+
+    @Test
+    fun `the route is confirmed with its id only while it is being followed and it is news`() {
+        assertFalse(phoneReport().section("aplicado").has("seguimiento"))
+        assertEquals("7fa1", phoneReport(tracking = "7fa1").section("aplicado").getString("seguimiento"))
+        assertNotEquals(phoneReport().standing, phoneReport(tracking = "7fa1").standing)
     }
 
     @Test

@@ -17,7 +17,8 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Panel para padres en el propio móvil, con PIN de 6 a 12 cifras y código de recuperación. Cinco intentos fallidos dejan un aviso y obligan a esperar, como mucho 1 hora.
 - Se vincula con Trebello con un QR o un código. Recibe de allí los límites, los horarios, el bloqueo y el tiempo extra aprobado, y conserva los últimos sin conexión.
 - Envía a Trebello el estado, el uso diario, las aplicaciones instaladas y los avisos. Sin conexión, los guarda y los envía al volver. El detalle está en [docs/PRIVACY.md](docs/PRIVACY.md#qué-se-envía-a-trebello).
-- Los cambios hechos en Trebello llegan en segundos. También acepta tres órdenes: hacer sonar el móvil, enviar su estado y liberarlo. El panel aún no tiene botones para ellas.
+- Los cambios hechos en Trebello llegan en segundos. También acepta cuatro órdenes: decir dónde está el móvil, hacerlo sonar, enviar su estado y liberarlo. El panel aún no tiene botones para ellas.
+- Sigue el recorrido del móvil si se activa en Trebello, también sin conexión. Quien lo usa lo ve siempre: notificación permanente y tarjeta en el inicio. El móvil guarda 7 días. El panel aún no tiene botón para activarlo.
 - Quien usa el móvil puede pedir más tiempo y ver la respuesta.
 - Códigos de un solo uso, creados en Trebello, para desbloquear el móvil por teléfono sin decir el PIN. El móvil no necesita conexión.
 - «Desbloquear como administrador» en todas las pantallas de bloqueo. Funciona sin conexión.
@@ -26,7 +27,7 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 
 ## Previsto
 
-- Ubicación y mensajes.
+- Modo perdido y mensajes.
 - Actualización automática desde las versiones publicadas.
 
 ## Límites conocidos
@@ -38,6 +39,9 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Couto impide cambiar la hora en los Ajustes, pero confía en la hora que recibe de la red. Una red que la falsifique puede adelantar o retrasar los límites.
 - Si se corta la conexión en directo con Trebello, un cambio puede tardar 1 minuto con la pantalla encendida y hasta 9 apagada, o hasta que se encienda. Si el corte no se nota al momento, unos 2 minutos con la pantalla encendida y hasta 15 apagada.
 - Hacer sonar el móvil funciona en silencio, pero no si «No molestar» silencia las alarmas. Trebello lo indica como fallo.
+- La ubicación depende de los sensores del aparato. Una tableta sin GPS solo tiene la de la red, que falla en cientos de metros o no existe. Dentro de un edificio puede tardar o no llegar.
+- Con la pantalla apagada y el móvil quieto, el recorrido mira la posición cada 5 minutos. Al empezar a moverse puede perder esos primeros minutos.
+- El recorrido no está probado en un aparato real: no se conoce cuánta batería gasta ni si los ahorros de batería de cada marca lo cortan.
 - Ninguna aplicación puede dibujar ventanas flotantes sobre las demás. Los avisos y los mensajes emergentes normales funcionan.
 - Durante un bloqueo, una aplicación permitida no puede abrir otras que no lo estén, tampoco los Ajustes. Para elegir ficheros, permite también la aplicación Archivos.
 - Si hay varios lanzadores instalados, Android puede preguntar cuál usar después de un bloqueo.

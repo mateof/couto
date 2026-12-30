@@ -2,6 +2,7 @@ package io.github.mateof.couto.trebello
 
 import io.github.mateof.couto.data.RequestStatus
 import io.github.mateof.couto.data.StateStore
+import io.github.mateof.couto.location.TrackLog
 import java.time.Duration
 import java.time.Instant
 import org.json.JSONObject
@@ -18,10 +19,16 @@ class Uploader(
     private val store: StateStore,
     private val api: DeviceApi,
     private val orders: OrderRunner,
+    private val track: TrackLog,
 ) {
+    fun deliver(link: Link, token: String, orderId: String): Failure? {
+        val answer = outbox.waiting.find { it.collection == ORDERS && it.key == orderId } ?: return upload(link, token)
+        return send(link, token, listOf(answer)) ?: upload(link, token)
+    }
+
     fun upload(link: Link, token: String): Failure? {
         repeat(MOST_BATCHES) {
-            val batch = outbox.nextBatch(first = unsentKey())
+            val batch = outbox.nextBatch(first = unsentKey(), last = track.waiting())
             if (batch.isEmpty() || links.link.value?.isRevoked != false) return null
             send(link, token, batch)?.let { return it }
         }
@@ -87,6 +94,9 @@ class Uploader(
             versions = sent.filterKeys { it.collection == ORDERS }.entries.associate { it.key.key to (it.value ?: Long.MAX_VALUE) },
             refused = refused.keys.filter { it.collection == ORDERS }.map { it.key }.toSet(),
         )
+        val settledTrack = (sent.keys + refused.keys).filter { it.collection == TRACK }
+        track.settle(settledTrack)
+        if (settledTrack.isNotEmpty()) outbox.pause(TRACK, usualPause)
         if (sent.keys.any { it.collection == KEYS }) links.unlockKeySent(link)
         if (refused.keys.any { it.collection == KEYS }) outbox.pause(KEYS, Duration.ofHours(1))
         val refusedRequests = refused.keys.filter { it.collection == REQUESTS }.map { it.askedAt() }.toSet()

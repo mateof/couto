@@ -8,6 +8,7 @@ import io.github.mateof.couto.data.TimeRequest
 import io.github.mateof.couto.engine.LockOrder
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.TimeGrant
+import io.github.mateof.couto.engine.Tracking
 import java.time.Duration
 import java.time.Instant
 import org.json.JSONArray
@@ -16,7 +17,9 @@ import org.json.JSONObject
 private const val DEVICES = "dispositivos"
 private const val RULES = "reglas"
 private val validSeconds = 60L..86_400L
-private val laterOrders = setOf("ubicar", "desinstalar", "actualizar")
+private val laterOrders = setOf("desinstalar", "actualizar")
+private val trackSeconds = 30L..3_600L
+private const val USUAL_TRACK_SECONDS = 60L
 private val requestLifetime = Duration.ofDays(2)
 private val requestMinutes = 1L..1440L
 private val answers = mapOf(
@@ -37,6 +40,7 @@ data class ReceivedRequests(
 enum class OrderType(val key: String, val lifetime: Duration) {
     RING("sonar", Duration.ofMinutes(10)),
     REPORT("informar", Duration.ofMinutes(10)),
+    LOCATE("ubicar", Duration.ofMinutes(10)),
     RELEASE("liberar", Duration.ofDays(1)),
 }
 
@@ -55,9 +59,12 @@ data class ReceivedOrder(
 
 data class ReceivedOrders(val orders: List<ReceivedOrder>, val isComplete: Boolean)
 
+data class ReceivedTracking(val tracking: Tracking?)
+
 data class ReceivedState(
     val rules: ReceivedRules?,
     val order: PanelOrder?,
+    val tracking: ReceivedTracking?,
     val requests: ReceivedRequests?,
     val phoneOrders: ReceivedOrders,
     val problems: List<String>,
@@ -69,7 +76,7 @@ fun readState(body: JSONObject, deviceId: String): ReceivedState? {
 }
 
 fun LocalState.receiving(received: ReceivedState, now: Instant, unsentRequests: Set<Instant>): LocalState =
-    withRules(received.rules).withOrder(received.order, now).withRequests(received.requests, now, unsentRequests)
+    withRules(received.rules).withOrder(received.order, now).withTracking(received.tracking).withRequests(received.requests, now, unsentRequests)
 
 private fun LocalState.withRules(received: ReceivedRules?): LocalState {
     if (received == null) return this
@@ -90,6 +97,9 @@ private fun LocalState.withOrder(order: PanelOrder?, now: Instant): LocalState {
         else -> seen.copy(lock = null, lockedHereAt = null)
     }
 }
+
+private fun LocalState.withTracking(received: ReceivedTracking?): LocalState =
+    if (received == null) this else copy(tracking = received.tracking)
 
 private fun LocalState.withRequests(received: ReceivedRequests?, now: Instant, unsent: Set<Instant>): LocalState {
     if (received == null) return this
@@ -120,10 +130,13 @@ private class StateReader(
 
     fun read(): ReceivedState {
         val rules = readRules()
-        val order = readOrder()
+        val device = items(DEVICES)?.firstOrNull { it.opt("id") == deviceId }
+        if (device == null) problems += DEVICES
+        val order = device?.let(::readOrder)
+        val tracking = device?.let(::readTracking)
         val requests = readRequests()
         val phoneOrders = readPhoneOrders()
-        return ReceivedState(rules, order, requests, phoneOrders, problems.distinct())
+        return ReceivedState(rules, order, tracking, requests, phoneOrders, problems.distinct())
     }
 
     private fun readRules(): ReceivedRules? {
@@ -141,18 +154,22 @@ private class StateReader(
         return ReceivedRules(combineRules(received), received.associate { it.id to it.version })
     }
 
-    private fun readOrder(): PanelOrder? {
-        val device = items(DEVICES)?.firstOrNull { it.opt("id") == deviceId } ?: return null.also { problems += DEVICES }
-        return understand(DEVICES, device) { item ->
-            item.section("data").sectionOrNull("bloqueo")?.run {
-                PanelOrder(
-                    id = text("id"),
-                    isActive = opt("activo") as? Boolean ?: throw Misunderstood("activo"),
-                    until = momentOrNull("hasta"),
-                    askedAt = momentOrNull("pedidoEn"),
-                )
-            }
+    private fun readOrder(device: JSONObject): PanelOrder? = understand(DEVICES, device) { item ->
+        item.section("data").sectionOrNull("bloqueo")?.run {
+            PanelOrder(
+                id = text("id"),
+                isActive = opt("activo") as? Boolean ?: throw Misunderstood("activo"),
+                until = momentOrNull("hasta"),
+                askedAt = momentOrNull("pedidoEn"),
+            )
         }
+    }
+
+    private fun readTracking(device: JSONObject): ReceivedTracking? = understand(DEVICES, device) { item ->
+        val asked = item.section("data").sectionOrNull("seguimiento") ?: return@understand ReceivedTracking(null)
+        val isActive = asked.opt("activo") as? Boolean ?: throw Misunderstood("activo")
+        if (!isActive) return@understand ReceivedTracking(null)
+        ReceivedTracking(Tracking(asked.text("id"), Duration.ofSeconds(asked.wholeOrNull("cada", trackSeconds) ?: USUAL_TRACK_SECONDS)))
     }
 
     private fun readRequests(): ReceivedRequests? {

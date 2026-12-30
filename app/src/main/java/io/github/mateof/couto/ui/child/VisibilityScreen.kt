@@ -36,6 +36,7 @@ fun ColumnScope.VisibilityContent(data: VisibleData) {
         if (data.server != null) {
             SupportText(stringResource(R.string.visible_state))
             SupportText(stringResource(R.string.visible_requests))
+            SupportText(stringResource(R.string.visible_location))
         }
     }
     SectionTitle(stringResource(R.string.visibility_no))
@@ -43,6 +44,6 @@ fun ColumnScope.VisibilityContent(data: VisibleData) {
         SupportText(stringResource(R.string.hidden_conversations))
         SupportText(stringResource(R.string.hidden_typing))
         SupportText(stringResource(R.string.hidden_screen))
-        SupportText(stringResource(R.string.hidden_location))
+        if (data.server == null) SupportText(stringResource(R.string.hidden_location))
     }
 }

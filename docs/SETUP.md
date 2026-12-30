@@ -66,9 +66,19 @@ Couto ya las acepta, pero la app de Trebello todavía no tiene botones para darl
 |---|---|
 | Hacer sonar | Suena 10 segundos a todo volumen por el canal de alarma, también en silencio |
 | Enviar el estado | Actualiza en Trebello la batería, los permisos y el uso |
+| Ubicar | Dice dónde está el móvil. Quien lo usa ve que se ha pedido |
 | Liberar | Lo mismo que «Liberar este móvil»: quita Couto como administrador y no se puede deshacer desde Trebello |
 
-Las dos primeras caducan a los 10 minutos y «Liberar» a las 24 horas. Cada orden se hace una sola vez. Si el móvil se apaga a mitad, no la repite. Antes de liberarse, comprueba en Trebello que la orden sigue en pie.
+Caducan a los 10 minutos, menos «Liberar», que caduca a las 24 horas. Cada orden se hace una sola vez. Si el móvil se apaga a mitad, no la repite. Antes de liberarse, comprueba en Trebello que la orden sigue en pie.
+
+### Recorrido
+
+Al activarlo en Trebello, Couto anota por dónde va el móvil y lo envía, como mucho una vez por minuto. Sin conexión lo guarda y lo envía al volver. Conserva 7 días. La app de Trebello todavía no tiene botón para activarlo.
+
+- Quien usa el móvil lo ve siempre: una notificación permanente y una tarjeta en el inicio de Couto.
+- La primera vez, Couto se concede el permiso de ubicación y Android muestra un aviso.
+- Si la ubicación del sistema está apagada, Couto la enciende y la vuelve a apagar al terminar. Si alguien la apaga a mitad, la enciende otra vez. Mientras está encendida, otras aplicaciones con permiso también pueden usarla.
+- Al desvincular o liberar el móvil, el recorrido se para y las posiciones guardadas en él se borran. Las que ya están en Trebello se borran allí.
 
 ## Desbloquear sin conexión
 
@@ -112,6 +122,9 @@ Con el móvil vinculado y un límite diario, quien lo usa puede tocar «Pedir m�
 | El móvil sigue bloqueado después de desbloquearlo en Trebello | Un reloj muy atrasado en el equipo donde usas Trebello puede retrasar el desbloqueo. Corrige la hora y vuelve a intentarlo |
 | Las órdenes fallan siempre con el error `retrasada` | El equipo donde usas Trebello tiene el reloj más de 10 minutos atrasado. Corrige la hora y repite la orden |
 | «Hacer sonar» falla con el error `alarma_silenciada` | «No molestar» silencia las alarmas en ese móvil. Permítelas en sus ajustes o desactívalo |
+| «Ubicar» falla con el error `sin_permiso`, o el estado dice que falta la ubicación | El sistema no ha dejado que Couto se conceda el permiso. Dáselo en los ajustes de la aplicación, con «Permitir siempre» |
+| «Ubicar» falla con el error `ubicacion_apagada` | El sistema no ha dejado encender la ubicación. Actívala en los ajustes rápidos |
+| «Ubicar» falla con el error `sin_posicion` | El móvil no ha encontrado su posición y no recuerda ninguna. Repite la orden cerca de una ventana o con el wifi encendido |
 | «No se puede sincronizar» | Comprueba la conexión. Las últimas reglas siguen activas y Couto lo reintenta solo |
 | «Trebello ha desvinculado este móvil» | Las reglas y el bloqueo siguen. Vuelve a vincularlo con un código nuevo, desvincúlalo o libéralo |
 | «Trebello no ha aceptado … datos de este móvil» | Los límites siguen funcionando. Actualiza la app Couto de Trebello y la del móvil |

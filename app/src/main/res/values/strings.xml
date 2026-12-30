@@ -56,6 +56,15 @@
     <string name="hidden_typing">What you type or search for</string>
     <string name="hidden_screen">Your screen, camera or microphone</string>
     <string name="hidden_location">Where you are</string>
+    <string name="visible_location">Where this phone is, only while your family asks for it or follows its route. Couto always tells you</string>
+    <string name="location_channel">Location</string>
+    <string name="tracking_title">Sharing your location with your family</string>
+    <string name="tracking_text">Your family can see where this phone goes until they turn it off.</string>
+    <string name="locating_title">Sending your location to your family</string>
+    <string name="locating_text">Your family has asked where this phone is.</string>
+    <string name="asked_location_title">Your family has asked where this phone is</string>
+    <string name="asked_location_text">Tap to see more in Couto.</string>
+    <string name="asked_location_at">At %1$s.</string>
     <string name="lock_title">This phone is paused</string>
     <string name="lock_text">It will stay paused until your family resumes it.</string>
     <string name="lock_until">You can use it again at %1$s.</string>

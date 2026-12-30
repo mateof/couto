@@ -2,12 +2,16 @@ package io.github.mateof.couto.trebello
 
 import io.github.mateof.couto.apps.InstalledApp
 import io.github.mateof.couto.engine.ClockAnchor
+import io.github.mateof.couto.engine.Position
+import io.github.mateof.couto.location.Located
+import io.github.mateof.couto.location.TrackLog
 import io.github.mateof.couto.security.SecretBox
 import io.github.mateof.couto.data.StateStore
 import io.github.mateof.couto.data.Storage
 import java.io.Closeable
 import java.security.GeneralSecurityException
 import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
 
 class TestBox : SecretBox {
@@ -53,6 +57,13 @@ class TestPhone : PhoneSide {
 
     override suspend fun refreshReport() = act("report")
 
+    var located: Located = Located.NotFound("sin_posicion")
+
+    override suspend fun locate(lastRecorded: () -> Position?): Located {
+        act("locate")
+        return located
+    }
+
     override suspend fun release(onFinished: suspend (problem: String?) -> Unit): Boolean {
         if (isReleasing) return false
         onFinished(act("release"))
@@ -96,6 +107,7 @@ class TestPhone : PhoneSide {
 fun trebelloIn(storage: Storage, store: StateStore, links: LinkStore, outbox: Outbox, phone: PhoneSide, elapsed: () -> Long): Trebello {
     val api = DeviceApi(elapsed)
     val reports = Reports(outbox, phone, elapsed)
+    val track = TrackLog(storage) { ZoneId.of("Europe/Madrid") }
     return Trebello(
         links = links,
         store = store,
@@ -105,6 +117,7 @@ fun trebelloIn(storage: Storage, store: StateStore, links: LinkStore, outbox: Ou
         outbox = outbox,
         reports = reports,
         events = EventStream(links, api, phone, elapsed) { 0.0 },
-        orders = OrderRunner(storage, links, outbox, reports, phone, elapsed),
+        orders = OrderRunner(storage, links, outbox, reports, phone, track, elapsed),
+        track = track,
     )
 }

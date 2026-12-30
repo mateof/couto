@@ -17,7 +17,8 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - A parent panel on the phone, with a 6 to 12 digit PIN and a recovery code. Five failed attempts leave an alert and force a wait of 1 hour at most.
 - Links to Trebello with a QR or a code. It receives limits, schedules, locks and approved extra time from there, and keeps the last ones offline.
 - Sends status, daily usage, installed apps and alerts to Trebello. Offline, it keeps them and sends them later. Details in [docs/PRIVACY.md](docs/PRIVACY.md#qué-se-envía-a-trebello) (in Spanish).
-- Changes made in Trebello arrive in seconds. It also accepts three orders: ring the phone, send its status and release it. The panel has no buttons for them yet.
+- Changes made in Trebello arrive in seconds. It also accepts four orders: tell where the phone is, ring it, send its status and release it. The panel has no buttons for them yet.
+- Follows the route of the phone if it is turned on in Trebello, also offline. The person using it always sees it: a permanent notification and a card on the home screen. The phone keeps 7 days. The panel has no button to turn it on yet.
 - The person using the phone can ask for more time and see the answer.
 - One-time codes, created in Trebello, to unlock the phone over a call without sharing the PIN. The phone does not need a connection.
 - "Unlock as administrator" on every lock screen. It works offline.
@@ -26,7 +27,7 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 
 ## Planned
 
-- Location and messages.
+- Lost mode and messages.
 - Automatic updates from the published releases.
 
 ## Known limits
@@ -38,6 +39,9 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - Couto prevents changing the time in Settings, but it trusts the time received from the network. A network that forges it can bring limits forward or delay them.
 - If the live connection with Trebello is lost, a change can take 1 minute with the screen on and up to 9 with it off, or until it is turned on. If the loss is not noticed right away, about 2 minutes with the screen on and up to 15 with it off.
 - Ringing the phone works in silent mode, but not if Do Not Disturb silences alarms. Trebello shows it as failed.
+- Location depends on the sensors of the device. A tablet without GPS only has the one from the network, which can be hundreds of meters off or missing. Inside a building it can take long or not arrive.
+- With the screen off and the phone still, the route checks the position every 5 minutes. When it starts moving, those first minutes can be missing.
+- The route has not been tried on a real device: neither the battery it uses nor whether the battery savers of each brand stop it is known.
 - No app can draw floating windows over the others. Normal notifications and toasts work.
 - During a lock, an allowed app cannot open others that are not allowed, including Settings. To pick files, allow the Files app too.
 - With several launchers installed, Android may ask which one to use after a lock.

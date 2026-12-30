@@ -113,6 +113,7 @@ class ParentControl(private val context: Context) {
         suspendedByCouto = { app.suspendedApps.read().valueOrNull().orEmpty() },
         steps = {
             listOf(
+                ReleaseStep("location") { app.location.stop() },
                 ReleaseStep("screen_lock") { ScreenLock(context).deactivate() },
                 ReleaseStep("launcher") { app.roles.releaseLauncher() },
             ) + BaseRestrictions(context).releaseSteps() + listOf(
