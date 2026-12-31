@@ -113,9 +113,10 @@ class FakeServer : AutoCloseable {
             batches += request
             answerBatch(request)
         } else {
+            val prepared = answers.poll()
             received += request
             beforeAnswering()
-            answers.poll() ?: answerState?.takeIf { "/state " in line }?.invoke(request) ?: unprepared
+            prepared ?: answerState?.takeIf { "/state " in line }?.invoke(request) ?: unprepared
         }
         Thread.sleep(answer.delayMillis)
         val head = "HTTP/1.1 ${answer.status} Status\r\nConnection: close\r\nContent-Length: ${answer.announcedBytes}\r\n" +
