@@ -140,8 +140,9 @@ class MonitorService : Service() {
         private const val CHANNEL_ID = "monitor"
         private const val NOTIFICATION_ID = 1
 
-        fun startIfDeviceOwner(context: Context) {
-            if (!context.couto.releaseReport.canManage(DeviceOwner(context).isActive)) return
+        fun startIfDeviceOwner(context: Context) = context.couto.startMonitor()
+
+        fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
         }
 

@@ -9,7 +9,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.control.ParentControl
 import io.github.mateof.couto.data.ReleaseStatus
@@ -28,6 +31,8 @@ import io.github.mateof.couto.ui.pin.PinGate
 import io.github.mateof.couto.ui.setup.BatteryExemption
 import io.github.mateof.couto.ui.setup.SetupFlow
 import io.github.mateof.couto.ui.theme.CoutoTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ProtectedActivity() {
     private enum class Screen { HOME, RULES, VISIBILITY, PIN, PARENTS, LINK }
@@ -41,11 +46,16 @@ class MainActivity : ProtectedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                couto.isReady.first { it }
+                refresh()
+            }
+        }
         setContent { CoutoTheme { Content() } }
     }
 
-    override fun onResume() {
-        super.onResume()
+    private fun refresh() {
         isDeviceOwner = DeviceOwner(this).isActive
         if (isDeviceOwner) couto.releaseReport.forgetDone()
         hasUsageAccess = couto.monitor.hasUsageAccess
@@ -61,6 +71,8 @@ class MainActivity : ProtectedActivity() {
 
     @Composable
     private fun Content() {
+        val isReady by couto.isReady.collectAsState()
+        if (!isReady) return
         val state by couto.store.state.collectAsState()
         val snapshot by couto.monitor.snapshot.collectAsState()
         val notices by couto.notices.notices.collectAsState()

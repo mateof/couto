@@ -18,6 +18,7 @@ import io.github.mateof.couto.R
 import io.github.mateof.couto.couto
 import io.github.mateof.couto.engine.ScreenLockReason
 import io.github.mateof.couto.monitor.MonitorService
+import io.github.mateof.couto.ui.child.LocationNotices
 import io.github.mateof.couto.ui.child.LockScreen
 import io.github.mateof.couto.ui.child.LostModeScreen
 import io.github.mateof.couto.ui.child.locationNotices
@@ -27,6 +28,7 @@ import io.github.mateof.couto.ui.theme.CoutoTheme
 import java.time.Duration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -45,13 +47,16 @@ class LockActivity : ProtectedActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         MonitorService.startIfDeviceOwner(this)
-        lifecycleScope.launch { couto.store.state.map { it.lostMode?.id }.distinctUntilChanged().collect(::lostModeChanged) }
+        lifecycleScope.launch {
+            couto.isReady.first { it }
+            couto.store.state.map { it.lostMode?.id }.distinctUntilChanged().collect(::lostModeChanged)
+        }
         setContent { CoutoTheme { Content() } }
     }
 
     override fun onResume() {
         super.onResume()
-        couto.alarm.endQuiet()
+        if (couto.isReady.value) couto.alarm.endQuiet()
         if (ScreenLock(this).isActive) enterLockTask() else finishAndRemoveTask()
     }
 
@@ -82,14 +87,12 @@ class LockActivity : ProtectedActivity() {
     }
 
     private fun callEmergencies() {
-        couto.alarm.quietFor(quietForEmergencies)
+        if (couto.isReady.value) couto.alarm.quietFor(quietForEmergencies) else couto.lockedBoot.work.quietFor(quietForEmergencies)
         EmergencyDialer.open(this)
     }
 
     @Composable
     private fun Content() {
-        val snapshot by couto.monitor.snapshot.collectAsState()
-        val location = locationNotices(snapshot)
         LaunchedEffect(Unit) {
             while (true) {
                 isInCall = currentCall.isActive()
@@ -97,10 +100,26 @@ class LockActivity : ProtectedActivity() {
                 delay(CALL_CHECK_MILLIS)
             }
         }
+        val onEmergencyCall = ::callEmergencies.takeIf { EmergencyDialer.canOpen(this) }
+        val isReady by couto.isReady.collectAsState()
+        if (!isReady) {
+            BackHandler {}
+            return LockScreen(
+                reason = null,
+                allowedApps = emptySet(),
+                location = LocationNotices(isTracked = false, locatedAt = null),
+                isInCall = isInCall,
+                onOpenApp = {},
+                onReturnToCall = currentCall::show,
+                onEmergencyCall = onEmergencyCall,
+                onUnlock = {},
+            )
+        }
+        val snapshot by couto.monitor.snapshot.collectAsState()
+        val location = locationNotices(snapshot)
         BackHandler(onBack = ::stopUnlocking)
         val decision = snapshot?.decision
         val lostMode = (decision?.screenLock as? ScreenLockReason.ByLostMode)?.lostMode
-        val onEmergencyCall = ::callEmergencies.takeIf { EmergencyDialer.canOpen(this) }
         if (lostMode != null) {
             if (isUnlocking) return LostModeExit(lostMode, onType = ::onUserInteraction, onClose = ::stopUnlocking)
             LostModeScreen(

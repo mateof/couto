@@ -38,6 +38,13 @@ class ReleaseReport(storage: Storage) {
         if (status is ReleaseStatus.Done || status == ReleaseStatus.Running) file.save(status) else file.delete()
     }
 
+    fun recover(isDeviceOwner: () -> Boolean, pausedApps: () -> Set<String>, onStillManaged: () -> Unit, onReleased: () -> Unit) {
+        if (!wasInterrupted) return
+        val status = statusAfterInterruption(isDeviceOwner(), pausedApps)
+        if (status == ReleaseStatus.None) onStillManaged() else onReleased()
+        show(status)
+    }
+
     fun canManage(isDeviceOwner: Boolean): Boolean = isDeviceOwner && !isRunning
 
     fun forgetDone() {

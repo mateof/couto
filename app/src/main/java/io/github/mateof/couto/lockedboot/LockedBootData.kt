@@ -37,3 +37,9 @@ class LockedBootData(private val storage: Storage) {
 }
 
 fun LocalState.keptForLockedBoot() = LocalState(lostMode = lostMode, alarmVolumeBefore = alarmVolumeBefore)
+
+fun forgetStates(store: StateStore, storage: Storage, lockedBoot: LockedBootData) {
+    store.clear()
+    storage.clear()
+    lockedBoot.forget()
+}

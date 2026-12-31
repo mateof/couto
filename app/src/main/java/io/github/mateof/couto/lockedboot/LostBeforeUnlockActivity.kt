@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 private const val FOCUS_WAIT_MILLIS = 2_000L
 
 class LostBeforeUnlockActivity : ProtectedActivity() {
-    private val lockedBoot by lazy { couto.lockedBoot }
+    private val lockedBoot by lazy { couto.lockedBoot.work }
     private val currentCall by lazy { CurrentCall(this) }
     private val familyCall by lazy { FamilyCall(this) }
     private var isInCall by mutableStateOf(false)
@@ -54,7 +54,7 @@ class LostBeforeUnlockActivity : ProtectedActivity() {
     }
 
     private fun unlockDevice() {
-        lockedBoot.alarm.quietFor(quietForPin)
+        lockedBoot.quietFor(quietForPin)
         askForDevicePin()
     }
 
@@ -62,15 +62,15 @@ class LostBeforeUnlockActivity : ProtectedActivity() {
         getSystemService(KeyguardManager::class.java).requestDismissKeyguard(
             this,
             object : KeyguardManager.KeyguardDismissCallback() {
-                override fun onDismissCancelled() = lockedBoot.alarm.endQuiet()
+                override fun onDismissCancelled() = lockedBoot.endQuiet()
 
-                override fun onDismissError() = lockedBoot.alarm.endQuiet()
+                override fun onDismissError() = lockedBoot.endQuiet()
             },
         )
     }
 
     private fun callEmergencies() {
-        lockedBoot.alarm.quietFor(quietForEmergencies)
+        lockedBoot.quietFor(quietForEmergencies)
         EmergencyDialer.open(this)
     }
 

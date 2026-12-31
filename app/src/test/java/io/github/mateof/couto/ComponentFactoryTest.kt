@@ -19,6 +19,14 @@ class ComponentFactoryTest {
     }
 
     @Test
+    fun `a factory that Android creates again still knows the app`() {
+        val companion = source.substringAfter("private companion object {")
+
+        assertTrue("var app: CoutoApp? = null" in companion)
+        assertFalse("var app" in source.substringBefore("private companion object {"))
+    }
+
+    @Test
     fun `the process is never ended by the unlock`() {
         listOf("CoutoApp.kt", "FullStart.kt", "ComponentFactory.kt").forEach {
             val code = File("src/main/java/io/github/mateof/couto/$it").readText()

@@ -4,6 +4,20 @@ private const val RESUME_ATTEMPTS = 3
 
 class ReleaseStep(val name: String, val run: () -> Unit)
 
+fun lockReleaseSteps(
+    stopAlarm: () -> Unit,
+    stopLocation: () -> Unit,
+    clearLockScreenMessage: () -> Unit,
+    deactivateScreenLock: () -> Unit,
+    releaseLauncher: () -> Unit,
+) = listOf(
+    ReleaseStep("alarm", stopAlarm),
+    ReleaseStep("location", stopLocation),
+    ReleaseStep("lock_screen_message", clearLockScreenMessage),
+    ReleaseStep("screen_lock", deactivateScreenLock),
+    ReleaseStep("launcher", releaseLauncher),
+)
+
 sealed interface ReleaseResult {
     data class StillPaused(val apps: Set<String>) : ReleaseResult
     data class Released(

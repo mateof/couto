@@ -15,7 +15,7 @@ import io.github.mateof.couto.monitor.MonitorService
 class LockedBootService : Service() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) couto.lockedBoot.screenTurnedOff() else couto.lockedBoot.check()
+            if (intent.action == Intent.ACTION_SCREEN_OFF) couto.lockedBoot.work.screenTurnedOff() else couto.lockedBoot.work.check()
         }
     }
 
@@ -50,7 +50,7 @@ class LockedBootService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        couto.lockedBoot.run()
+        couto.lockedBoot.work.run()
         return START_STICKY
     }
 

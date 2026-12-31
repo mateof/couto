@@ -8,8 +8,6 @@ import android.content.Intent
 import androidx.core.app.AppComponentFactory
 
 class ComponentFactory : AppComponentFactory() {
-    private var app: CoutoApp? = null
-
     override fun instantiateApplicationCompat(loader: ClassLoader, name: String): Application =
         super.instantiateApplicationCompat(loader, name).also { app = it as? CoutoApp }
 
@@ -26,5 +24,10 @@ class ComponentFactory : AppComponentFactory() {
     override fun instantiateReceiverCompat(loader: ClassLoader, name: String, intent: Intent?): BroadcastReceiver {
         app?.startAfterUnlock()
         return super.instantiateReceiverCompat(loader, name, intent)
+    }
+
+    private companion object {
+        @Volatile
+        var app: CoutoApp? = null
     }
 }

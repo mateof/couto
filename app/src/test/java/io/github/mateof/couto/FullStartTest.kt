@@ -1,17 +1,24 @@
 package io.github.mateof.couto
 
+import io.github.mateof.couto.data.ReleaseReport
+import io.github.mateof.couto.data.ReleaseStatus
+import io.github.mateof.couto.data.TestStorage
 import io.github.mateof.couto.update.waitForRescue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,11 +28,13 @@ import org.junit.Test
 class FullStartTest {
     private val main = Executors.newSingleThreadExecutor { Thread(it, "main-thread") }
     private val steps = CopyOnWriteArrayList<String>()
-    private val hasStartedServices = CountDownLatch(1)
+    private val hasStarted = CountDownLatch(1)
     private val rescueCanEnd = CountDownLatch(1)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
     private var isUnlocked = true
     private var isFailing = false
+    private var canManage = true
+    private var startServices = {}
     private var rescue: suspend () -> Unit = { rescueCanEnd.await() }
 
     private val start = FullStart(
@@ -38,11 +47,22 @@ class FullStartTest {
             steps += "rescue"
             rescue()
         },
+        endLockedBoot = { steps += "end of the locked boot in ${if (isInMain()) "main" else "background"}" },
         startServices = {
-            steps += "services in ${Thread.currentThread().name.substringBefore(" @")}"
-            hasStartedServices.countDown()
+            steps += "services in ${threadName()}"
+            startServices()
+        },
+        canManage = { canManage },
+        launchMonitor = {
+            steps += "monitor"
+            hasStarted.countDown()
         },
     )
+    private val afterUnlock = listOf("end of the locked boot in background", "services in main-thread", "monitor")
+
+    private fun threadName() = Thread.currentThread().name.substringBefore(" @")
+
+    private fun isInMain() = threadName() == "main-thread"
 
     @After
     fun close() {
@@ -52,13 +72,14 @@ class FullStartTest {
 
     private fun onMain(action: () -> Unit) = main.submit(action).get(2, TimeUnit.SECONDS)
 
-    private fun waitForServices() = assertTrue(hasStartedServices.await(3, TimeUnit.SECONDS))
+    private fun waitForServices() = assertTrue(hasStarted.await(3, TimeUnit.SECONDS))
 
     @Test
     fun `without recent failures everything starts at once after the unlock`() {
         onMain(start::startAfterUnlock)
+        waitForServices()
 
-        assertEquals(listOf("guard", "services in main-thread"), steps)
+        assertEquals(listOf("guard") + afterUnlock, steps)
     }
 
     @Test
@@ -67,13 +88,13 @@ class FullStartTest {
 
         onMain(start::startAfterUnlock)
         onMain { steps += "main is free" }
-        assertEquals(1L, hasStartedServices.count)
+        assertEquals(1L, hasStarted.count)
         rescueCanEnd.countDown()
         waitForServices()
 
         assertEquals("guard", steps.first())
-        assertEquals("services in main-thread", steps.last())
-        assertEquals(setOf("guard", "rescue", "main is free", "services in main-thread"), steps.toSet())
+        assertEquals(afterUnlock, steps.takeLast(3))
+        assertEquals(setOf("guard", "rescue", "main is free") + afterUnlock, steps.toSet())
     }
 
     @Test
@@ -91,12 +112,16 @@ class FullStartTest {
         isFailing = true
         val process = thread(name = "process") { start.startWithProcess() }
 
-        assertFalse(hasStartedServices.await(300, TimeUnit.MILLISECONDS))
+        Thread.sleep(300)
+        assertFalse(start.isReady.value)
+        assertFalse("services in process" in steps)
         assertTrue(process.isAlive)
         rescueCanEnd.countDown()
         process.join(3_000)
 
         assertEquals(listOf("guard", "rescue", "services in process"), steps)
+        onMain(start::startMonitor)
+        assertEquals("monitor", steps.last())
     }
 
     @Test
@@ -118,7 +143,7 @@ class FullStartTest {
         onMain(start::startAfterUnlock)
         onMain(start::startWithProcess)
 
-        assertEquals(listOf("guard", "rescue", "services in main-thread"), steps)
+        assertEquals(listOf("guard", "rescue") + afterUnlock, steps)
     }
 
     @Test
@@ -130,7 +155,7 @@ class FullStartTest {
         waitForServices()
         onMain(start::startAfterUnlock)
 
-        assertEquals(listOf("guard", "rescue", "services in main-thread"), steps)
+        assertEquals(listOf("guard", "rescue") + afterUnlock, steps)
     }
 
     @Test
@@ -142,6 +167,71 @@ class FullStartTest {
         isUnlocked = true
         onMain(start::startAfterUnlock)
 
-        assertEquals(listOf("guard", "services in main-thread"), steps)
+        waitForServices()
+        assertEquals(listOf("guard") + afterUnlock, steps)
+    }
+
+    @Test
+    fun `a component that asks for the monitor during the rescue starts nothing and the monitor starts at the end`() {
+        isFailing = true
+        onMain(start::startAfterUnlock)
+        repeat(3) { onMain(start::startMonitor) }
+
+        assertFalse(start.isReady.value)
+        assertFalse("monitor" in steps)
+        rescueCanEnd.countDown()
+        waitForServices()
+
+        assertTrue(start.isReady.value)
+        assertEquals(listOf("guard", "rescue") + afterUnlock, steps)
+    }
+
+    @Test
+    fun `the monitor also starts when the rescue is cancelled`() {
+        isFailing = true
+        rescue = { throw CancellationException("cancelled") }
+
+        onMain(start::startAfterUnlock)
+
+        waitForServices()
+        assertEquals(listOf("guard", "rescue") + afterUnlock, steps)
+    }
+
+    @Test
+    fun `after a release cut off the monitor starts with a notice if Couto is still the administrator`() {
+        startServices = { recoverRelease(isDeviceOwner = true) }
+
+        onMain(start::startAfterUnlock)
+        waitForServices()
+
+        assertEquals("monitor", steps.last())
+        assertEquals(1, steps.count { it == "notice" })
+        assertFalse("forget" in steps)
+        assertEquals(ReleaseStatus.None, report.status.value)
+    }
+
+    @Test
+    fun `after a release cut off when it had already left everything is forgotten and the monitor does not start`() {
+        startServices = { recoverRelease(isDeviceOwner = false) }
+
+        onMain(start::startAfterUnlock)
+        assertTrue(runBlocking { withTimeoutOrNull(3_000) { start.isReady.first { it } } } == true)
+        onMain {}
+        onMain(start::startMonitor)
+
+        assertEquals("forget", steps.last())
+        assertFalse("monitor" in steps || "notice" in steps)
+        assertEquals(ReleaseStatus.Done(setOf("video")), report.status.value)
+    }
+
+    private val report by lazy {
+        val test = TestStorage()
+        ReleaseReport(test.open()).show(ReleaseStatus.Running)
+        ReleaseReport(test.open())
+    }
+
+    private fun recoverRelease(isDeviceOwner: Boolean) {
+        report.recover({ isDeviceOwner }, { setOf("video") }, onStillManaged = { steps += "notice" }, onReleased = { steps += "forget" })
+        canManage = report.canManage(isDeviceOwner)
     }
 }

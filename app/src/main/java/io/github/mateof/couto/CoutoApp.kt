@@ -19,11 +19,9 @@ import io.github.mateof.couto.apps.AppCatalog
 import io.github.mateof.couto.data.NoticeLog
 import io.github.mateof.couto.data.NoticeType
 import io.github.mateof.couto.data.ReleaseReport
-import io.github.mateof.couto.data.ReleaseStatus
 import io.github.mateof.couto.data.StateStore
 import io.github.mateof.couto.data.Storage
 import io.github.mateof.couto.data.credentialStorage
-import io.github.mateof.couto.data.statusAfterInterruption
 import io.github.mateof.couto.data.suspendedApps
 import io.github.mateof.couto.data.valueOrNull
 import io.github.mateof.couto.location.LocationAccess
@@ -35,6 +33,7 @@ import io.github.mateof.couto.location.TrackLog
 import io.github.mateof.couto.lock.CurrentCall
 import io.github.mateof.couto.lock.ScreenLock
 import io.github.mateof.couto.lockedboot.LockedBoot
+import io.github.mateof.couto.lockedboot.forgetStates
 import io.github.mateof.couto.lockedboot.keptForLockedBoot
 import io.github.mateof.couto.monitor.CrashGuard
 import io.github.mateof.couto.monitor.DeviceMonitor
@@ -77,6 +76,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -90,10 +90,7 @@ open class CoutoApp : Application() {
         LockedBoot(this, storage, createSpeaker(), scope)
     }
     val store by lazy {
-        StateStore(storage, wasSetUp = BaseRestrictions(this)::areApplied).also {
-            lockedBoot.stop()
-            lockedBoot.data.giveBackTo(it)
-        }
+        StateStore(storage, wasSetUp = BaseRestrictions(this)::areApplied).also(lockedBoot.work::handOver)
     }
     val notices by lazy { NoticeLog(storage, onAdded = { trebello.noticed(it) }, now = time::instant) }
     val releaseReport by lazy { ReleaseReport(storage) }
@@ -180,12 +177,18 @@ open class CoutoApp : Application() {
             installGuard = { crashGuard.install() },
             isFailing = { crashGuard.isFailing() },
             rescue = { waitForRescue(scope) { updating(it) } },
+            endLockedBoot = ::endLockedBoot,
             startServices = ::startServices,
+            canManage = { releaseReport.canManage(DeviceOwner(this).isActive) },
+            launchMonitor = { MonitorService.start(this) },
         )
     }
 
     val isUnlocked: Boolean
         get() = getSystemService(UserManager::class.java).isUserUnlocked
+
+    val isReady: StateFlow<Boolean>
+        get() = fullStart.isReady
 
     override fun onCreate() {
         super.onCreate()
@@ -195,9 +198,17 @@ open class CoutoApp : Application() {
 
     fun startAfterUnlock() = fullStart.startAfterUnlock()
 
+    fun startMonitor() = fullStart.startMonitor()
+
+    private fun endLockedBoot() {
+        val isLockReleased = crashGuard.isLockReleased()
+        store
+        if (!isLockReleased) lockedBoot.work.keepRingingWith(alarm)
+    }
+
     protected open fun startServices() {
         unregisterReceiver(unlockReceiver)
-        if (releaseReport.wasInterrupted) recoverInterruptedRelease()
+        recoverInterruptedRelease()
         scope.launch { trebello.run() }
         scope.launch { alarm.run() }
         updateSoon()
@@ -225,18 +236,16 @@ open class CoutoApp : Application() {
         crashGuard.forget()
         notices.clear()
         updater?.forget()
-        store.clear()
-        storage.clear()
-        lockedBoot.data.forget()
+        forgetStates(store, storage, lockedBoot.data)
     }
 
     private fun recoverInterruptedRelease() {
-        val status = statusAfterInterruption(DeviceOwner(this).isActive) {
-            suspendedApps.read().valueOrNull().orEmpty().filter(suspender::isSuspended).toSet()
-        }
-        if (status == ReleaseStatus.None) notices.add(NoticeType.RELEASE_INTERRUPTED) else forgetEverything()
-        releaseReport.show(status)
-        if (status == ReleaseStatus.None) MonitorService.startIfDeviceOwner(this)
+        releaseReport.recover(
+            isDeviceOwner = DeviceOwner(this)::isActive,
+            pausedApps = { suspendedApps.read().valueOrNull().orEmpty().filter(suspender::isSuspended).toSet() },
+            onStillManaged = { notices.add(NoticeType.RELEASE_INTERRUPTED) },
+            onReleased = ::forgetEverything,
+        )
     }
 
     protected open fun createSuspender(): AppSuspender = PackageSuspender(this)

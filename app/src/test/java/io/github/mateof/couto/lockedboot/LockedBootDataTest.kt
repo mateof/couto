@@ -80,6 +80,21 @@ class LockedBootDataTest {
     }
 
     @Test
+    fun `forgetting everything empties the usual storage and the open one`() {
+        val storage = main.open()
+        val store = StateStore(storage) { false }.apply { update { lost } }
+        val data = data()
+        data.keep(lost)
+        data.begin()
+
+        forgetStates(store, storage, data)
+
+        assertEquals(LocalState(), store.state.value)
+        assertEquals(emptyList<File>(), copiedFiles())
+        assertEquals(emptyList<File>(), listOf(main.main, main.backup).flatMap { it.walk().filter(File::isFile) })
+    }
+
+    @Test
     fun `a lost mode opened with the PIN does not come back from an old copy and a new one is copied`() {
         data().keep(lost)
         val store = mainStore().apply { update { lost.copy(alarmVolumeBefore = null).openingLostMode("3c9") } }

@@ -14,6 +14,16 @@ class DeviceReleaseTest {
     ) = DeviceRelease(suspender, { ours }, { steps }, { done += "owner" }) { step, _ -> failures += step }
 
     @Test
+    fun `leaving the lock silences the alarm and clears the lock screen before giving the launcher back`() {
+        val steps = lockReleaseSteps({ done += "alarm" }, { done += "location" }, { done += "message" }, { done += "lock" }, { done += "launcher" })
+
+        release(TestSuspender(), steps = steps).run(leavePausedApps = false)
+
+        assertEquals(listOf("alarm", "location", "message", "lock", "launcher", "owner"), done)
+        assertEquals(listOf("alarm", "location", "lock_screen_message", "screen_lock", "launcher"), steps.map { it.name })
+    }
+
+    @Test
     fun `an app that stays paused stops the release before anything is undone`() {
         val suspender = TestSuspender("video", "game").apply { refused += "video" }
 

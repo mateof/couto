@@ -22,6 +22,7 @@ import io.github.mateof.couto.policy.DeviceRelease
 import io.github.mateof.couto.policy.LockScreenMessage
 import io.github.mateof.couto.policy.ReleaseResult
 import io.github.mateof.couto.policy.ReleaseStep
+import io.github.mateof.couto.policy.lockReleaseSteps
 import io.github.mateof.couto.update.UpdateJob
 import java.time.Duration
 import java.time.Instant
@@ -122,12 +123,12 @@ class ParentControl(private val context: Context) {
         suspender = app.suspender,
         suspendedByCouto = { app.suspendedApps.read().valueOrNull().orEmpty() },
         steps = {
-            listOf(
-                ReleaseStep("alarm") { app.alarm.stop() },
-                ReleaseStep("location") { app.location.stop() },
-                ReleaseStep("lock_screen_message") { LockScreenMessage(context).show(null) },
-                ReleaseStep("screen_lock") { ScreenLock(context).deactivate() },
-                ReleaseStep("launcher") { app.roles.releaseLauncher() },
+            lockReleaseSteps(
+                stopAlarm = { app.alarm.stop() },
+                stopLocation = { app.location.stop() },
+                clearLockScreenMessage = { LockScreenMessage(context).show(null) },
+                deactivateScreenLock = { ScreenLock(context).deactivate() },
+                releaseLauncher = { app.roles.releaseLauncher() },
             ) + BaseRestrictions(context).releaseSteps() + listOf(
                 ReleaseStep("watchdog") { WatchdogJob.cancel(context) },
                 ReleaseStep("updates") { UpdateJob.cancel(context) },
