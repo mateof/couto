@@ -270,6 +270,21 @@ class AlarmTest {
     }
 
     @Test
+    fun `an alarm that leaves keeps the sound and the volume as they are and wakes nobody later`() {
+        lose()
+        alarm.quietFor(Duration.ofMinutes(1))
+        elapsed += 60_000
+        alarm.check()
+
+        alarm.leaveSounding()
+        alarm.check()
+
+        assertTrue(speaker.isPlaying)
+        assertEquals(7, speaker.volume)
+        assertEquals(listOf(Duration.ofMinutes(1), null), wakeUps)
+    }
+
+    @Test
     fun `a sound that fails is told and tried again`() = runBlocking {
         speaker.isBroken = true
         val checking = launch { alarm.run() }

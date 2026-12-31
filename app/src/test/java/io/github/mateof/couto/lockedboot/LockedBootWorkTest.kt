@@ -70,11 +70,12 @@ class LockedBootWorkTest {
     private val data = LockedBootData(copy.open()).also { it.keep(store.state.value) }
     private val guard = lockedBootGuard(copy.open(), 1) { now }
     private val usualAlarm = Alarm(store, speaker, { false }, { 5_000L }, {}, {})
+    private val lockedAlarm = Alarm(data.store, speaker, { false }, { 5_000L }, wakeUps::add, {})
     private val work = LockedBootWork(
         scope = scope,
         thread = worker.asCoroutineDispatcher(),
         data = data,
-        alarm = Alarm(data.store, speaker, { false }, { 5_000L }, wakeUps::add, {}),
+        alarm = lockedAlarm,
         isPaused = guard::isLockReleased,
         isInteractive = { true },
         isInCall = { false },
@@ -232,6 +233,19 @@ class LockedBootWorkTest {
         usualAlarm.check()
         assertEquals(3, phoneVolume)
         assertNull(store.state.value.alarmVolumeBefore)
+    }
+
+    @Test
+    fun `the locked alarm no longer touches the sound once it has handed over`() {
+        ringOnScreen()
+        work.handOver(store)
+        work.continueWith(usualAlarm, isLost = true)
+
+        lockedAlarm.quietFor(Duration.ofMinutes(1))
+        lockedAlarm.stop()
+
+        assertTrue(isSounding)
+        assertEquals(7, phoneVolume)
     }
 
     @Test
