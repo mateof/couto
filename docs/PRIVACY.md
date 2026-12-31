@@ -29,8 +29,8 @@ Sin vincular, Couto no se conecta a ningún sitio. Si un adulto lo vincula con T
 - Si está vinculado: la dirección de Trebello, el nombre de su app, el identificador del móvil en ella, la clave de acceso y la clave de los códigos de un solo uso. Las dos claves van cifradas con el almacén de claves de Android.
 - El tiempo extra aprobado en Trebello, el último bloqueo recibido y las peticiones de tiempo de los dos últimos días.
 - El identificador y el resultado de las últimas 500 órdenes recibidas de Trebello, para no repetirlas.
-- Las posiciones, durante 7 días: hora, latitud, longitud y precisión. Solo las del recorrido activado y las que se han pedido. Se borran al desvincular, al liberar el móvil o si Trebello lo desvincula.
-- La hora de la última vez que se pidió la ubicación, para enseñarla en el inicio, y si Couto la ha encendido, para volver a apagarla.
+- Las posiciones, durante 7 días: hora, latitud, longitud y precisión. Solo las del recorrido activado y las que se han pedido. Una posición pedida que no se haya podido enviar sigue el mismo plazo, y se borra en cuanto Trebello la recibe o la rechaza. Todas se borran al desvincular, al liberar el móvil o si Trebello lo desvincula.
+- La hora de la última vez que se pidió la ubicación y la de la primera vez que se vio en el inicio, para enseñarla hasta 12 horas después de verla, y si Couto la ha encendido, para volver a apagarla.
 - Lo que falta por enviar a Trebello, hasta que haya conexión: como mucho 500 avisos, 50 peticiones y el uso de 30 días. También lo último que Trebello no aceptó, sin su contenido.
 - El PIN y el código de recuperación, solo como resumen criptográfico (PBKDF2). No se pueden leer.
 
@@ -58,7 +58,7 @@ Solo si el móvil está vinculado, y solo a la dirección que se escribió o esc
 
 Trebello también ve la dirección IP desde la que se conecta el móvil, como cualquier servidor. Couto no envía nada de lo que se ve, se escribe o se busca dentro de las aplicaciones.
 
-- Nadie recibe la ubicación si no la ha pedido o activado en Trebello, y siempre se ve en el móvil: una notificación y una tarjeta en el inicio de Couto mientras se comparte, y otra después de cada petición. Si no, Couto no pide ninguna posición a Android.
+- Nadie recibe la ubicación si no la ha pedido o activado en Trebello, y siempre se ve en el móvil: una notificación y una tarjeta en el inicio de Couto mientras se comparte, y otra después de cada petición. Durante un bloqueo no se ven las notificaciones, así que lo dice la pantalla de bloqueo, y también la de límite. Dentro de una aplicación permitida durante el bloqueo solo queda el indicador de ubicación de Android. Si no se comparte, Couto no pide ninguna posición a Android.
 - Sin conexión, los datos esperan en el móvil. Los avisos anteriores a la vinculación no se envían.
 - Lo que ya está en Trebello se borra allí: desvincular o liberar el móvil no lo elimina.
 - La conexión va cifrada con https. Solo se admite http con una dirección IP de la red local, y Couto avisa: otra persona en esa red podría leer los datos o cambiar los límites.

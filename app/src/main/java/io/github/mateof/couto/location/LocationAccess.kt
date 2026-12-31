@@ -26,8 +26,10 @@ class LocationAccess(private val context: Context) : LocationSwitch {
     override val isOn: Boolean
         get() = manager.isLocationEnabled
 
-    override fun grant() = permissions.forEach {
-        owner.policies.setPermissionGrantState(owner.admin, context.packageName, it, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+    override fun grant() = permissions.forEach { permission ->
+        listOf(DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED).forEach {
+            owner.policies.setPermissionGrantState(owner.admin, context.packageName, permission, it)
+        }
     }
 
     override fun turn(isOn: Boolean) = owner.policies.setLocationEnabled(owner.admin, isOn)

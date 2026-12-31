@@ -11,6 +11,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 
 data class Sharing(val tracking: Tracking? = null, val isLocating: Boolean = false) {
     val isActive: Boolean
@@ -63,15 +68,20 @@ class LocationSharing(
         refreshed.tryEmit(Unit)
     }
 
+    fun requestSeen() {
+        store.update { if (it.locatedAt == null || it.locatedSeenAt != null) it else it.copy(locatedSeenAt = now()) }
+    }
+
     fun stop() = change { Sharing() }
 
     suspend fun locate(lastRecorded: () -> Position?): Located {
         val askedAt = now()
-        store.update { it.copy(locatedAt = askedAt) }
+        store.update { it.copy(locatedAt = askedAt, locatedSeenAt = null) }
         showAsked(askedAt)
         try {
             change { it.copy(isLocating = true) }
-            val fresh = if (isReady) source.current() else null
+            val fresh = if (isReady) merge(flow<Position?> { emit(source.current()) }, current.filter { !it.isLocating }.map { null }).first() else null
+            if (!current.value.isLocating) return Located.NotFound("interrumpida")
             if (fresh != null) return Located.Found(fresh, isFresh = true)
             val known = listOfNotNull(lastRecorded(), if (switch.isGranted) source.lastKnown else null).maxByOrNull { it.at }
             return known?.let { Located.Found(it, isFresh = false) } ?: Located.NotFound(problem ?: "sin_posicion")

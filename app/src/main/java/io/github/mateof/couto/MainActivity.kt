@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.control.ParentControl
 import io.github.mateof.couto.data.ReleaseStatus
@@ -18,6 +19,7 @@ import io.github.mateof.couto.ui.child.NotReadyScreen
 import io.github.mateof.couto.ui.child.RulesScreen
 import io.github.mateof.couto.ui.child.VisibilityScreen
 import io.github.mateof.couto.ui.child.VisibleData
+import io.github.mateof.couto.ui.child.locationNotices
 import io.github.mateof.couto.ui.link.LinkFlow
 import io.github.mateof.couto.ui.parent.ParentPanel
 import io.github.mateof.couto.ui.parent.ReleasedScreen
@@ -63,7 +65,6 @@ class MainActivity : ProtectedActivity() {
         val snapshot by couto.monitor.snapshot.collectAsState()
         val notices by couto.notices.notices.collectAsState()
         val link by couto.trebello.link.collectAsState()
-        val sharing by couto.location.sharing.collectAsState()
         val visibleData = VisibleData(
             installedApps = installedApps,
             usedToday = snapshot?.takeIf { it.hasUsageAccess }?.usage?.total,
@@ -86,17 +87,22 @@ class MainActivity : ProtectedActivity() {
             screen == Screen.VISIBILITY -> VisibilityScreen(visibleData, goHome)
             screen == Screen.PIN -> PinGate(goHome) { screen = Screen.PARENTS }
             screen == Screen.PARENTS -> ParentPanel(state, snapshot, notices, result, goHome)
-            current != null -> HomeScreen(
-                snapshot = current,
-                rules = state.rules,
-                unlock = state.unlock,
-                isTracked = sharing.tracking != null,
-                locatedAt = state.locatedAt,
-                onResumeRules = ParentControl(this)::resumeRules,
-                onRules = { screen = Screen.RULES },
-                onVisibility = { screen = Screen.VISIBILITY },
-                onParents = { screen = Screen.PIN },
-            )
+            current != null -> {
+                LifecycleResumeEffect(state.locatedAt) {
+                    couto.location.requestSeen()
+                    onPauseOrDispose {}
+                }
+                HomeScreen(
+                    snapshot = current,
+                    rules = state.rules,
+                    unlock = state.unlock,
+                    location = locationNotices(current),
+                    onResumeRules = ParentControl(this)::resumeRules,
+                    onRules = { screen = Screen.RULES },
+                    onVisibility = { screen = Screen.VISIBILITY },
+                    onParents = { screen = Screen.PIN },
+                )
+            }
         }
     }
 }

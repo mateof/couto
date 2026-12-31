@@ -111,6 +111,38 @@ class TrackLogTest {
     }
 
     @Test
+    fun `with little room the hour that is already on the disk keeps growing and survives a restart`() {
+        repeat(8) { track.add(at(start.plusSeconds(it * 60L))) }
+        track.settle(track.waiting())
+        test.disk.room = { 1024 * 1024 }
+
+        track.add(at(start.plusSeconds(480)))
+        track = open()
+        track.add(at(start.plusSeconds(540)))
+
+        assertEquals(10, points())
+    }
+
+    @Test
+    fun `an hour that does not fit on the disk leaves the reserve of the rules alone`() {
+        val storage = test.open()
+        track = TrackLog(storage) { ZoneId.of("Europe/Madrid") }
+        storage.saveUnsaved()
+        track.add(at(start))
+        test.disk.isFull = true
+
+        track.add(at(start.plusSeconds(60)))
+        storage.saveUnsaved()
+
+        assertEquals(2, points())
+        assertTrue("reserve" in test.main.list().orEmpty())
+        test.disk.isFull = false
+        storage.saveUnsaved()
+        track = open()
+        assertEquals(2, points())
+    }
+
+    @Test
     fun `without room the positions wait in memory and do not use the reserve of the rules`() {
         val storage = test.open()
         track = TrackLog(storage) { ZoneId.of("Europe/Madrid") }

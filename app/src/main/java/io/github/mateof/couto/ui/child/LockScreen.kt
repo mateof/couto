@@ -52,6 +52,7 @@ import java.time.LocalDate
 fun LockScreen(
     reason: ScreenLockReason?,
     allowedApps: Set<String>,
+    location: LocationNotices,
     isInCall: Boolean,
     onOpenApp: (String) -> Unit,
     onReturnToCall: () -> Unit,
@@ -62,6 +63,7 @@ fun LockScreen(
         icon = lockIcon(reason),
         title = lockTitle(reason),
         text = lockText(reason, hasAllowedApps = allowedApps.isNotEmpty()),
+        location = location,
         actions = {
             if (isInCall) SecondaryButton(stringResource(R.string.return_to_call), onClick = onReturnToCall)
             if (onEmergencyCall != null) PrimaryButton(stringResource(R.string.lock_emergency), onClick = onEmergencyCall)
@@ -86,6 +88,7 @@ fun LimitScreen(
     reason: BlockReason?,
     rules: RuleSet,
     snapshot: DeviceSnapshot?,
+    location: LocationNotices,
     onClose: () -> Unit,
     onEmergencyCall: (() -> Unit)?,
     onUnlock: () -> Unit,
@@ -94,6 +97,7 @@ fun LimitScreen(
         icon = R.drawable.ic_clock,
         title = limitTitle(app, reason),
         text = limitText(app, reason, rules, snapshot?.now?.toLocalDate()),
+        location = location,
         actions = {
             if (reason == BlockReason.NO_USAGE_ACCESS) UsageAccessButton()
             PrimaryButton(stringResource(R.string.back_home), onClick = onClose)
@@ -134,6 +138,7 @@ private fun Notice(
     @DrawableRes icon: Int,
     title: String,
     text: String,
+    location: LocationNotices,
     actions: @Composable ColumnScope.() -> Unit,
     details: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -151,6 +156,7 @@ private fun Notice(
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                LocationLines(location)
                 Icon(
                     painter = painterResource(icon),
                     contentDescription = null,

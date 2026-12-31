@@ -95,6 +95,13 @@ class Trebello(
     @Volatile
     private var etag: String? = null
 
+    init {
+        links.onRevoked = {
+            forgetPositions()
+            phone.rulesChanged()
+        }
+    }
+
     val link: StateFlow<Link?> = links.link
     val status: StateFlow<SyncStatus> = current.asStateFlow()
     val refusals: StateFlow<List<Refusal>> = outbox.refusals
@@ -150,12 +157,19 @@ class Trebello(
 
     fun trackingInEffect(): Tracking? {
         val isLinked = link.value?.isRevoked == false
-        if (isLinked) track.forgetOld(phone.now()) else track.clear()
+        if (isLinked) forgetOldPositions() else forgetPositions()
         return store.state.value.tracking.takeIf { isLinked }
     }
 
-    fun moved(position: Position) {
-        if (links.whileLinked { track.add(position) }) sendSoon()
+    fun moved(position: Position, tracking: Tracking) {
+        var isCurrent = false
+        links.whileNotRevoked {
+            isCurrent = store.state.value.tracking == tracking
+            if (isCurrent) track.add(position)
+        }
+        if (!isCurrent) return
+        plan.askNowUnlessFailing()
+        wake.trySend(Unit)
     }
 
     fun unlockKey(): UnlockKey? = links.unlockKey()
@@ -218,6 +232,16 @@ class Trebello(
             }
         }
         withTimeoutOrNull(LONGEST_DELIVERY_MILLIS) { delivery.join() }
+    }
+
+    private fun forgetPositions() {
+        track.clear()
+        orders.forgetUnsent()
+    }
+
+    private fun forgetOldPositions() {
+        track.forgetOld(phone.now())
+        orders.forgetOldPositions(phone.now())
     }
 
     private fun forgetReported() {

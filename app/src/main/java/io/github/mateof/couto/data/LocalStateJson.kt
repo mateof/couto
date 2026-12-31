@@ -38,6 +38,7 @@ fun LocalState.toJson() = JSONObject()
     .put("areRulesLost", areRulesLost)
     .put("tracking", tracking?.toJson())
     .put("locatedAt", locatedAt?.toEpochMilli())
+    .put("locatedSeenAt", locatedSeenAt?.toEpochMilli())
     .put("isLocationBorrowed", isLocationBorrowed)
 
 fun JSONObject.toLocalState() = LocalState(
@@ -56,6 +57,7 @@ fun JSONObject.toLocalState() = LocalState(
     areRulesLost = getOr("areRulesLost", false, JSONObject::getBoolean),
     tracking = getOrNull("tracking", JSONObject::getJSONObject)?.toTracking(),
     locatedAt = getOrNull("locatedAt", JSONObject::instant),
+    locatedSeenAt = getOrNull("locatedSeenAt", JSONObject::instant),
     isLocationBorrowed = getOr("isLocationBorrowed", false, JSONObject::getBoolean),
 )
 

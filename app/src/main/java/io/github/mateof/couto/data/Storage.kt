@@ -26,9 +26,9 @@ class Storage(
         get() = disk.freeBytes(directory) >= FREE_BYTES_TO_RESERVE
 
     @Synchronized
-    fun <T : Any> file(name: String, format: Format<T>, hasBackup: Boolean = false): StoredFile<T> {
+    fun <T : Any> file(name: String, format: Format<T>, hasBackup: Boolean = false, usesReserve: Boolean = true): StoredFile<T> {
         val copies = listOfNotNull(File(directory, name), File(backupDirectory, name).takeIf { hasBackup })
-        return register(name, copies.map { ReplacedFile(it, this) }, format)
+        return register(name, copies.map { ReplacedFile(it, this, usesReserve) }, format)
     }
 
     @Synchronized
@@ -66,10 +66,13 @@ class Storage(
         newer.value = true
     }
 
-    internal fun tryToReplace(file: File, content: ByteArray): Boolean = tryToWrite(content.size) { disk.replace(file, content) }
+    internal fun tryToReplace(file: File, content: ByteArray, usesReserve: Boolean): Boolean {
+        val write = { disk.replace(file, content) }
+        return if (usesReserve) tryToWrite(content.size, write) else tryWithoutReserve(write)
+    }
 
     internal fun tryToWrite(bytes: Int, write: () -> Unit): Boolean =
-        tryOnce(write) || (reserve.length() >= bytes && reserve.delete() && tryOnce(write))
+        tryWithoutReserve(write) || (reserve.length() >= bytes && reserve.delete() && tryWithoutReserve(write))
 
     internal fun updateUnsaved() {
         unsaved.value = knownFiles().any { it.hasUnsavedChanges }
@@ -81,7 +84,7 @@ class Storage(
     private fun <T : Any> register(name: String, copies: List<Medium>, format: Format<T>): StoredFile<T> =
         StoredFile(name, copies, format, this).also(files::add)
 
-    private fun tryOnce(write: () -> Unit): Boolean = try {
+    internal fun tryWithoutReserve(write: () -> Unit): Boolean = try {
         write()
         true
     } catch (_: IOException) {
@@ -90,7 +93,7 @@ class Storage(
 
     private fun restoreReserve() {
         if (reserve.length() >= RESERVED_BYTES || !hasRoom) return
-        tryOnce { disk.replace(reserve, ByteArray(RESERVED_BYTES) { it.toByte() }) }
+        tryWithoutReserve { disk.replace(reserve, ByteArray(RESERVED_BYTES) { it.toByte() }) }
     }
 
     private companion object {

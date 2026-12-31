@@ -42,6 +42,9 @@ class LinkStore(storage: Storage, private val box: SecretBox) {
     val link: StateFlow<Link?> = current.asStateFlow()
 
     @Volatile
+    var onRevoked: () -> Unit = {}
+
+    @Volatile
     var generation = 0
         private set
 
@@ -97,7 +100,10 @@ class LinkStore(storage: Storage, private val box: SecretBox) {
 
     @Synchronized
     fun revoke(link: Link) {
-        whileCurrent(link, { it.copy(sealedToken = null, sealedUnlockKey = null, isUnlockKeySent = false) }) { box.keepOnly(null) }
+        whileCurrent(link, { it.copy(sealedToken = null, sealedUnlockKey = null, isUnlockKeySent = false) }) {
+            box.keepOnly(null)
+            onRevoked()
+        }
     }
 
     @Synchronized
@@ -107,6 +113,9 @@ class LinkStore(storage: Storage, private val box: SecretBox) {
         file.delete()
         box.keepOnly(null)
     }
+
+    @Synchronized
+    fun whileNotRevoked(action: () -> Unit): Boolean = current.value?.isRevoked == false && whileLinked(action)
 
     @Synchronized
     fun whileLinked(action: () -> Unit): Boolean {

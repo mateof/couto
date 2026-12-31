@@ -219,6 +219,7 @@ class OrdersTest {
         assertFalse(answers().last().getJSONObject("resultado").getBoolean("reciente"))
         sync()
         assertTrue(server.batches.flatMap { it.operations }.none { it.getString("collection") == TRACK })
+        waitUntil { !isPositionSaved() }
     }
 
     @Test
@@ -245,6 +246,97 @@ class OrdersTest {
         Thread.sleep(300)
         assertTrue(storage.main.list().orEmpty().none { it.startsWith("track-") || it.startsWith("orders") })
         assertEquals(emptyList<Outgoing>(), outbox.waiting)
+    }
+
+    private val found = Located.Found(Position(Instant.ofEpochMilli(SERVER_TIME), 42.1, -8.2, 9), isFresh = true)
+
+    private fun isPositionSaved() = "42.1" in storage.main.walk().filter(File::isFile).joinToString { it.readText() } || outbox.waiting.any { "42.1" in it.data }
+
+    @Test
+    fun `a position found after being revoked is thrown away`() {
+        val looking = CompletableFuture<Unit>()
+        phone.whileActing = { looking.await() }
+        phone.located = found
+        receive(order("ubicar"))
+        waitUntil { phone.actions == listOf("locate") }
+
+        server.answer(Answer(401, """{"error":"device_revoked"}"""))
+        sync()
+        looking.complete(Unit)
+
+        Thread.sleep(300)
+        assertFalse(isPositionSaved())
+        assertTrue(outbox.waiting.none { it.collection == ORDERS })
+    }
+
+    @Test
+    fun `being revoked forgets the position that was waiting to be sent`() {
+        phone.located = found
+        phone.whileActing = { server.answerBatch = { Answer(503, "down") } }
+        receive(order("ubicar"))
+        waitUntil { outbox.waiting.any { it.collection == ORDERS && "resultado" in it.data } }
+
+        elapsed += 60 * MINUTE
+        server.answer(Answer(401, """{"error":"device_revoked"}"""))
+        sync()
+
+        assertTrue(checkNotNull(trebello.link.value).isRevoked)
+        waitUntil { !isPositionSaved() }
+        assertTrue(outbox.waiting.none { it.collection == ORDERS })
+    }
+
+    @Test
+    fun `an answer that the server refuses or whose order was deleted is not sent again and its position is forgotten`() {
+        phone.located = found.copy(isFresh = false)
+        listOf(400, 403, 404).forEach { status ->
+            val id = "o$status"
+            server.answerBatch = ::savePanel
+            phone.whileActing = {
+                server.answerBatch = answerEach { """{"ok":false,"status":$status,"error":"no"}""".takeIf { _ -> it.optString("id") == id } }
+            }
+            receive(order("ubicar", id))
+            waitUntil { statuses(id).lastOrNull() == "confirmada" }
+            waitUntil { outbox.waiting.none { it.collection == ORDERS } }
+            val sent = statuses(id).size
+
+            elapsed += 10 * MINUTE
+            panel.clear()
+            sync()
+
+            assertEquals(sent, statuses(id).size)
+            assertFalse("$status", isPositionSaved())
+        }
+    }
+
+    @Test
+    fun `an order deleted before the phone says that it was received is not done`() {
+        server.answerBatch = answerEach { """{"ok":false,"status":404,"error":"not_found"}""".takeIf { _ -> it.getString("collection") == ORDERS } }
+
+        receive(order("sonar"))
+
+        Thread.sleep(300)
+        assertTrue(outbox.waiting.none { it.collection == ORDERS })
+        assertEquals(emptyList<String>(), phone.actions)
+    }
+
+    @Test
+    fun `a position that could not be sent in seven days is forgotten`() {
+        phone.located = found
+        phone.whileActing = { server.answerBatch = { Answer(503, "down") } }
+        receive(order("ubicar"))
+        waitUntil { outbox.waiting.any { it.collection == ORDERS && "resultado" in it.data } }
+        trebello.trackingInEffect()
+        assertTrue(isPositionSaved())
+
+        phone.time = Instant.ofEpochMilli(SERVER_TIME) + Duration.ofDays(8)
+        trebello.trackingInEffect()
+
+        assertFalse(isPositionSaved())
+        server.answerBatch = ::savePanel
+        elapsed += 60 * MINUTE
+        sync()
+        waitUntil { statuses().last() == "fallida" }
+        assertEquals("interrumpida", answers().last().getString("error"))
     }
 
     @Test

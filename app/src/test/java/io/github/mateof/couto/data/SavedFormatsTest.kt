@@ -6,6 +6,7 @@ import io.github.mateof.couto.engine.LiftedReason
 import io.github.mateof.couto.engine.LockOrder
 import io.github.mateof.couto.engine.TimeGrant
 import io.github.mateof.couto.engine.Tracking
+import io.github.mateof.couto.location.TrackLog
 import io.github.mateof.couto.engine.UnlockChoice
 import io.github.mateof.couto.monitor.CrashGuard
 import io.github.mateof.couto.security.BootTime
@@ -23,10 +24,12 @@ import io.github.mateof.couto.trebello.trebelloIn
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,7 +71,7 @@ class SavedFormatsTest {
 
         store.update { it.copy(lockedHereAt = Instant.EPOCH) }
 
-        assertEquals(4, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
+        assertEquals(5, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
     }
 
     @Test
@@ -154,7 +157,23 @@ class SavedFormatsTest {
         val changed = store.state.value.copy(tracking = Tracking("7fa1", Duration.ofSeconds(30)), locatedAt = Instant.EPOCH, isLocationBorrowed = true)
         store.update { changed }
         assertEquals(changed, StateStore(test.open()) { true }.state.value)
-        assertEquals(4, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
+        assertEquals(5, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
+    }
+
+    @Test
+    fun `a phone that 5d8eef2 was following keeps its route and shows the last request until it is seen`() {
+        val test = installed("5d8eef2")
+        val storage = test.open()
+        val store = StateStore(storage) { true }
+
+        assertEquals(Tracking("r1", Duration.ofSeconds(30)), store.state.value.tracking)
+        assertTrue(store.state.value.isLocationBorrowed)
+        val askedAt = Instant.ofEpochMilli(1_798_674_487_119)
+        assertEquals(askedAt, store.state.value.askedLocationToShow(askedAt + Duration.ofDays(2)))
+        assertNotNull(TrackLog(storage) { ZoneId.of("Europe/Madrid") }.last)
+        val changed = store.state.value.copy(locatedSeenAt = askedAt)
+        store.update { changed }
+        assertEquals(changed, StateStore(test.open()) { true }.state.value)
     }
 
     @Test

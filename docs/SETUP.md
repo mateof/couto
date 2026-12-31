@@ -75,10 +75,11 @@ Caducan a los 10 minutos, menos «Liberar», que caduca a las 24 horas. Cada ord
 
 Al activarlo en Trebello, Couto anota por dónde va el móvil y lo envía, como mucho una vez por minuto. Sin conexión lo guarda y lo envía al volver. Conserva 7 días. La app de Trebello todavía no tiene botón para activarlo.
 
-- Quien usa el móvil lo ve siempre: una notificación permanente y una tarjeta en el inicio de Couto.
+- Quien usa el móvil lo ve: una notificación que no se puede descartar y una tarjeta en el inicio de Couto. En un bloqueo o un límite lo dice la propia pantalla.
 - La primera vez, Couto se concede el permiso de ubicación y Android muestra un aviso.
 - Si la ubicación del sistema está apagada, Couto la enciende y la vuelve a apagar al terminar. Si alguien la apaga a mitad, la enciende otra vez. Mientras está encendida, otras aplicaciones con permiso también pueden usarla.
 - Al desvincular o liberar el móvil, el recorrido se para y las posiciones guardadas en él se borran. Las que ya están en Trebello se borran allí.
+- Trebello guarda cada hora entera y la última versión sustituye a la anterior. Si el móvil pierde los puntos de la hora en curso, por vincularlo otra vez o por reiniciarse sin espacio libre, los de esa hora que ya estaban en Trebello también se pierden.
 
 ## Desbloquear sin conexión
 
@@ -122,7 +123,7 @@ Con el móvil vinculado y un límite diario, quien lo usa puede tocar «Pedir m�
 | El móvil sigue bloqueado después de desbloquearlo en Trebello | Un reloj muy atrasado en el equipo donde usas Trebello puede retrasar el desbloqueo. Corrige la hora y vuelve a intentarlo |
 | Las órdenes fallan siempre con el error `retrasada` | El equipo donde usas Trebello tiene el reloj más de 10 minutos atrasado. Corrige la hora y repite la orden |
 | «Hacer sonar» falla con el error `alarma_silenciada` | «No molestar» silencia las alarmas en ese móvil. Permítelas en sus ajustes o desactívalo |
-| «Ubicar» falla con el error `sin_permiso`, o el estado dice que falta la ubicación | El sistema no ha dejado que Couto se conceda el permiso. Dáselo en los ajustes de la aplicación, con «Permitir siempre» |
+| «Ubicar» falla con el error `sin_permiso`, o el estado dice que falta la ubicación | El sistema no ha dejado que Couto se conceda el permiso. Couto lo vuelve a intentar solo. En los ajustes de Android no se puede cambiar, porque lo fija el administrador |
 | «Ubicar» falla con el error `ubicacion_apagada` | El sistema no ha dejado encender la ubicación. Actívala en los ajustes rápidos |
 | «Ubicar» falla con el error `sin_posicion` | El móvil no ha encontrado su posición y no recuerda ninguna. Repite la orden cerca de una ventana o con el wifi encendido |
 | «No se puede sincronizar» | Comprueba la conexión. Las últimas reglas siguen activas y Couto lo reintenta solo |

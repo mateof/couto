@@ -14,9 +14,6 @@ import kotlin.math.ceil
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.withTimeoutOrNull
 
 interface PositionSource {
     val lastKnown: Position?
@@ -34,15 +31,7 @@ class LocationSource(private val context: Context, private val time: TimeSource)
     override val lastKnown: Position?
         get() = providers().mapNotNull(manager::getLastKnownLocation).map(::position).maxByOrNull { it.at }
 
-    override suspend fun current(): Position? {
-        var best: Position? = null
-        withTimeoutOrNull(LONGEST_WAIT_MILLIS) {
-            updates(shortestInterval)
-                .onEach { found -> if (best.let { it == null || found.accuracyMeters <= it.accuracyMeters }) best = found }
-                .firstOrNull { it.accuracyMeters <= GOOD_METERS }
-        }
-        return best
-    }
+    override suspend fun current(): Position? = updates(shortestInterval).best(LONGEST_WAIT_MILLIS)
 
     fun updates(every: Duration): Flow<Position> = callbackFlow {
         val listener = LocationListener {
@@ -69,7 +58,6 @@ class LocationSource(private val context: Context, private val time: TimeSource)
         val shortestInterval: Duration = Duration.ofSeconds(1)
         const val LONGEST_WAIT_MILLIS = 20_000L
         const val AWAKE_MILLIS = 10_000L
-        const val GOOD_METERS = 50
         const val UNKNOWN_ACCURACY_METERS = 1_000
     }
 }

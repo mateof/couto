@@ -6,7 +6,9 @@ import io.github.mateof.couto.engine.Position
 import io.github.mateof.couto.engine.Tracking
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,6 +22,7 @@ class LocationSharingTest {
         var isGrantRefused = false
         var isStuck = false
         var grants = 0
+        var beforeTurning: (Boolean) -> Unit = {}
 
         override fun grant() {
             grants++
@@ -27,6 +30,7 @@ class LocationSharingTest {
         }
 
         override fun turn(isOn: Boolean) {
+            beforeTurning(isOn)
             if (!isStuck) this.isOn = isOn
         }
     }
@@ -34,7 +38,7 @@ class LocationSharingTest {
     private class TestSource : PositionSource {
         var found: Position? = null
         var asked = 0
-        var whileLocating: () -> Unit = {}
+        var whileLocating: suspend () -> Unit = {}
         override var lastKnown: Position? = null
 
         override suspend fun current(): Position? {
@@ -44,7 +48,7 @@ class LocationSharingTest {
         }
     }
 
-    private val now = Instant.parse("2026-03-10T17:00:00Z")
+    private var now = Instant.parse("2026-03-10T17:00:00Z")
     private val fresh = Position(now, 42.0, -8.0, 10)
     private val older = Position(now.minusSeconds(900), 43.0, -8.0, 10)
     private val tracking = Tracking("7fa1", Duration.ofMinutes(1))
@@ -110,6 +114,50 @@ class LocationSharingTest {
         switch.isOn = true
         sharing.refresh(null)
         assertTrue(switch.isOn)
+    }
+
+    @Test
+    fun `that the location was off is remembered before turning it on`() {
+        switch.isOn = false
+        var wasRemembered = false
+        switch.beforeTurning = { isOn -> if (isOn) wasRemembered = StateStore(storage.open()) { false }.state.value.isLocationBorrowed }
+
+        sharing.refresh(tracking)
+
+        assertTrue(wasRemembered)
+    }
+
+    @Test
+    fun `releasing the phone while it looks for its position stops looking`() {
+        source.lastKnown = older
+        source.whileLocating = {
+            sharing.stop()
+            delay(60_000)
+        }
+
+        val located = runBlocking { withTimeoutOrNull(5_000) { sharing.locate { older } } }
+
+        assertEquals(Located.NotFound("interrumpida"), located)
+        assertFalse(sharing.sharing.value.isActive)
+    }
+
+    @Test
+    fun `a request is in sight until twelve hours after it was first seen with the phone open`() {
+        val askedAt = now
+        val seenAt = askedAt + Duration.ofDays(3)
+        locate()
+        assertEquals(askedAt, store.state.value.askedLocationToShow(seenAt))
+
+        now = seenAt
+        sharing.requestSeen()
+        now = seenAt + Duration.ofHours(6)
+        sharing.requestSeen()
+
+        restart()
+        assertEquals(askedAt, store.state.value.askedLocationToShow(seenAt + Duration.ofHours(11)))
+        assertNull(store.state.value.askedLocationToShow(seenAt + Duration.ofHours(12)))
+        locate()
+        assertEquals(now, store.state.value.askedLocationToShow(now + Duration.ofDays(3)))
     }
 
     @Test

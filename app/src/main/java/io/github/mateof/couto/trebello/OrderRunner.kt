@@ -16,6 +16,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val MOST_RECORDS = 500
+private const val RESULT = "resultado"
+private val positionsAreKept = Duration.ofDays(7)
 private val longestTrip = Duration.ofMinutes(10)
 
 private data class OrderRecord(val id: String, val answer: String? = null)
@@ -84,7 +86,7 @@ class OrderRunner(
             }
         }
         synchronized(this) { accepted.map { it.order.id }.filter { it in refused } }.forEach(::abandon)
-        versions.keys.mapNotNull(::find).forEach(::forgetResult)
+        (versions.keys + refused).mapNotNull(::find).forEach(::forgetResult)
     }
 
     fun startReady() {
@@ -105,7 +107,9 @@ class OrderRunner(
             }
             val answer = answerTo(next, deliver) ?: continue
             if (find(next.order.id) == null) continue
-            finish(next.order.id, answer)
+            if (!links.whileCurrent(next.link, { it }) { finish(next.order.id, answer) }) {
+                finish(next.order.id, if (answer.has(RESULT)) failed("interrumpida") else answer)
+            }
             onAnswered()
         }
     }
@@ -115,6 +119,19 @@ class OrderRunner(
         accepted = emptyList()
         records = emptyList()
         file.delete()
+    }
+
+    fun forgetUnsent() {
+        val positions = unsentPositions()
+        positions.forEach { keep(OrderRecord(it.id, failed("interrumpida").toString())) }
+        outbox.waiting.filter { it.collection == ORDERS }.forEach { outbox.remove(ORDERS, it.key) }
+        if (positions.isNotEmpty()) outbox.eraseOlder()
+    }
+
+    fun forgetOldPositions(now: Instant) {
+        val old = unsentPositions().filter { Instant.ofEpochMilli(JSONObject(it.answer.orEmpty()).getLong("hechaEn")).isBefore(now - positionsAreKept) }
+        old.forEach { finish(it.id, failed("interrumpida")) }
+        if (old.isNotEmpty()) outbox.eraseOlder()
     }
 
     private suspend fun answerTo(next: AcceptedOrder, deliver: suspend (Link, orderId: String) -> Unit): JSONObject? = when {
@@ -151,14 +168,15 @@ class OrderRunner(
         is Located.NotFound -> failed(located.problem)
         is Located.Found -> {
             if (located.isFresh) links.whileCurrent(next.link, { it }) { track.add(located.position) }
-            answer(problem = null).put("resultado", located.position.toPanelJson().put("reciente", located.isFresh))
+            answer(problem = null).put(RESULT, located.position.toPanelJson().put("reciente", located.isFresh))
         }
     }
 
     private fun forgetResult(record: OrderRecord) {
-        val answer = record.answer?.let(::JSONObject)?.takeIf { it.has("resultado") } ?: return
-        answer.remove("resultado")
+        val answer = record.answer?.let(::JSONObject)?.takeIf { it.has(RESULT) } ?: return
+        answer.remove(RESULT)
         keep(record.copy(answer = answer.toString()))
+        outbox.eraseOlder()
     }
 
     private fun withdrawAllBut(listed: Set<String>) {
@@ -209,8 +227,11 @@ class OrderRunner(
     }
 
     private fun send(id: String, answer: String) {
-        links.whileLinked { outbox.put(ORDERS, id, JSONObject(answer)) }
+        links.whileNotRevoked { outbox.put(ORDERS, id, JSONObject(answer)) }
     }
+
+    @Synchronized
+    private fun unsentPositions() = records.filter { it.answer != null && "\"$RESULT\"" in it.answer }
 
     @Synchronized
     private fun find(id: String) = records.find { it.id == id }

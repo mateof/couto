@@ -105,6 +105,9 @@ class Outbox(storage: Storage, private val elapsedMillis: () -> Long) {
         .minOrNull()
 
     @Synchronized
+    fun eraseOlder() = file.eraseOlder()
+
+    @Synchronized
     fun clear() {
         file.delete()
         content = OutboxContent()

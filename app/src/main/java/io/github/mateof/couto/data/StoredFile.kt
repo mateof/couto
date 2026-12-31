@@ -41,6 +41,9 @@ class StoredFile<T : Any> internal constructor(
     val hasUnsavedChanges: Boolean
         get() = unsaved != null && !isNewer
 
+    val exists: Boolean
+        get() = copies.any(Medium::exists)
+
     @Synchronized
     fun read(): Stored<T> {
         unsaved?.let { return if (isNewer) Stored.Newer(it) else Stored.Valid(it) }
@@ -77,6 +80,9 @@ class StoredFile<T : Any> internal constructor(
     fun saveUnsaved() {
         if (!isNewer) unsaved?.let(::save)
     }
+
+    @Synchronized
+    fun eraseOlder() = copies.forEach(Medium::eraseOlder)
 
     @Synchronized
     fun delete() {

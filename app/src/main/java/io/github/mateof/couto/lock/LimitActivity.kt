@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import io.github.mateof.couto.ProtectedActivity
 import io.github.mateof.couto.couto
 import io.github.mateof.couto.ui.child.LimitScreen
+import io.github.mateof.couto.ui.child.locationNotices
 import io.github.mateof.couto.ui.parent.AdminUnlockFlow
 import io.github.mateof.couto.ui.theme.CoutoTheme
 
@@ -44,6 +45,7 @@ class LimitActivity : ProtectedActivity() {
                     reason = blockedApps?.get(app),
                     rules = state.rules,
                     snapshot = snapshot,
+                    location = locationNotices(snapshot),
                     onClose = ::goHome,
                     onEmergencyCall = { EmergencyDialer.open(this) }
                         .takeIf { app in couto.catalog.dialers && EmergencyDialer.canOpen(this) },

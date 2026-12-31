@@ -22,6 +22,11 @@ class SyncPlan(private val elapsedMillis: () -> Long, private val random: () -> 
     }
 
     @Synchronized
+    fun askNowUnlessFailing() {
+        if (failures == 0) askNow(isToRead = false)
+    }
+
+    @Synchronized
     fun restart() {
         allowedFrom = 0
         failures = 0

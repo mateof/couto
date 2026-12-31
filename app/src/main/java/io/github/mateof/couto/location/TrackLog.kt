@@ -23,7 +23,7 @@ private val kept = Duration.ofDays(7)
 private data class TrackHour(val hour: LocalDateTime, val points: List<Position>, val isSent: Boolean = false)
 
 class TrackLog(private val storage: Storage, private val zone: () -> ZoneId) {
-    private val files = List(FILES) { storage.file("track-$it.json", Format(TrackHour::toJson, JSONObject::toTrackHour)) }
+    private val files = List(FILES) { storage.file("track-$it.json", Format(TrackHour::toJson, JSONObject::toTrackHour), usesReserve = false) }
     private val hours = files.map { it.read().valueOrNull() }.toMutableList()
 
     val last: Position?
@@ -61,7 +61,7 @@ class TrackLog(private val storage: Storage, private val zone: () -> ZoneId) {
 
     private fun save(index: Int, hour: TrackHour) {
         hours[index] = hour
-        if (storage.hasRoom) files[index].save(hour)
+        if (storage.hasRoom || files[index].exists) files[index].save(hour)
     }
 
     private fun forget(index: Int) {

@@ -9,6 +9,7 @@ import org.json.JSONObject
 
 private const val BAD_REQUEST = 400
 private const val FORBIDDEN = 403
+private const val NOT_FOUND = 404
 private const val TOO_LARGE = 413
 private const val MOST_BATCHES = 4
 private val usualPause = Duration.ofMinutes(1)
@@ -72,7 +73,7 @@ class Uploader(
             when {
                 result?.opt("ok") == true -> sent[outgoing] = (result.opt("version") as? Number)?.toLong()
                 error == "device_revoked" -> isRevoked = true
-                error != null && (result.opt("status") == BAD_REQUEST || result.opt("status") == FORBIDDEN) -> refused[outgoing] = error
+                error != null && isFinal(outgoing, result.opt("status")) -> refused[outgoing] = error
                 else -> outbox.pause(outgoing.collection, askedWait(result) ?: usualPause)
             }
         }
@@ -80,6 +81,9 @@ class Uploader(
         if (isRevoked) links.revoke(link)
         return null
     }
+
+    private fun isFinal(outgoing: Outgoing, status: Any?) =
+        status == BAD_REQUEST || status == FORBIDDEN || (status == NOT_FOUND && outgoing.collection == ORDERS)
 
     private fun askedWait(result: JSONObject?): Duration? =
         (result?.optJSONObject("details")?.opt("retryAfterSeconds") as? Number)?.toLong()?.let(Duration::ofSeconds)

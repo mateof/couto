@@ -63,7 +63,8 @@
     <string name="locating_text">Tu familia ha preguntado dónde está este móvil.</string>
     <string name="asked_location_title">Tu familia ha preguntado dónde está este móvil</string>
     <string name="asked_location_text">Toca para ver más en Couto.</string>
-    <string name="asked_location_at">A las %1$s.</string>
+    <string name="asked_location_at">Última petición: %1$s.</string>
+    <string name="asked_location_line">Tu familia ha preguntado dónde está este móvil: %1$s</string>
     <string name="lock_title">El móvil está en pausa</string>
     <string name="lock_text">Seguirá en pausa hasta que tu familia lo reactive.</string>
     <string name="lock_until">Podrás volver a usarlo a las %1$s.</string>

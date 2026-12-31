@@ -423,7 +423,14 @@ class SendingTest {
         assertEquals(emptyList<Outgoing>(), outbox.waiting)
     }
 
-    private fun move(minutes: Int) = trebello.moved(Position(Instant.ofEpochMilli(SERVER_TIME + minutes * 60_000L), 42.0, -8.0, 9))
+    private val route = Tracking("7fa1", Duration.ofMinutes(1))
+
+    private fun move(minutes: Int, tracking: Tracking = route) {
+        store.update { it.copy(tracking = route) }
+        trebello.moved(Position(Instant.ofEpochMilli(SERVER_TIME + minutes * 60_000L), 42.0, -8.0, 9), tracking)
+    }
+
+    private fun trackFiles() = storage.main.list().orEmpty().filter { it.startsWith("track-") }
 
     private fun tracked(tracking: String) = Answer(
         200,
@@ -542,6 +549,97 @@ class SendingTest {
 
         assertTrue(storage.main.list().orEmpty().none { it.startsWith("track-") })
         assertNull(store.state.value.tracking)
+    }
+
+    @Test
+    fun `the position of a route that is no longer the current one is thrown away`() {
+        pair()
+
+        move(0, tracking = Tracking("older", Duration.ofMinutes(1)))
+        assertEquals(emptyList<String>(), trackFiles())
+        move(0)
+        assertEquals(1, trackFiles().size)
+    }
+
+    @Test
+    fun `a position that arrives after unlinking or being revoked is thrown away`() {
+        pair()
+        links.revoke(checkNotNull(links.link.value))
+        move(0)
+        assertEquals(emptyList<String>(), trackFiles())
+
+        trebello.forget()
+        move(1)
+        assertEquals(emptyList<String>(), trackFiles())
+    }
+
+    @Test
+    fun `unlinking and being revoked while sending or reading stop the route without waiting for the next check`() {
+        val revoked = """{"error":"device_revoked"}"""
+        val ways = listOf<() -> Unit>(
+            { trebello.forget() },
+            { sync(Answer(401, revoked), minutes = 10) },
+            {
+                server.answerBatch = { Answer(401, revoked) }
+                sync(minutes = 10)
+            },
+            {
+                server.answerBatch = refusing(TRACK, 401, "device_revoked")
+                sync(minutes = 10)
+            },
+        )
+        ways.forEachIndexed { way, end ->
+            server.answerBatch = answerEach { null }
+            pair()
+            server.answerBatch = { Answer(500, "oops") }
+            move(0)
+            val before = phone.changes
+
+            end()
+
+            assertTrue("way $way", links.link.value?.isRevoked != false)
+            assertTrue("way $way", phone.changes > before)
+            assertEquals("way $way", emptyList<String>(), trackFiles())
+        }
+    }
+
+    @Test
+    fun `without connection the positions do not bring the next attempt forward`() {
+        pair()
+        server.batches.clear()
+        server.unprepared = Answer(503, "down")
+        server.answerBatch = { Answer(503, "down") }
+        val requests = server.received.size
+
+        repeat(60) {
+            move(it)
+            elapsed += 60_000
+            runBlocking { trebello.syncIfDue() }
+        }
+
+        val attempts = server.received.size - requests
+        assertTrue("$attempts attempts", attempts in 3..10)
+    }
+
+    @Test
+    fun `only an order can be missing for good and the rest is sent again`() {
+        pair()
+        server.answerBatch = refusing(NOTICES, 404, "not_found")
+        notice("one")
+        sync()
+        assertEquals(listOf(NOTICES), outbox.waiting.map { it.collection })
+        assertEquals(emptyList<Refusal>(), trebello.refusals.value)
+    }
+
+    @Test
+    fun `positions older than seven days are forgotten also while the route goes on`() {
+        pair()
+        move(0)
+        phone.time = Instant.ofEpochMilli(SERVER_TIME) + Duration.ofDays(8)
+
+        assertEquals(route, trebello.trackingInEffect())
+
+        assertEquals(emptyList<String>(), trackFiles())
     }
 
     @Test

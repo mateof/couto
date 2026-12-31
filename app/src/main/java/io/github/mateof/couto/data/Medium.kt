@@ -11,19 +11,21 @@ internal interface Medium {
 
     fun write(content: ByteArray): Boolean
 
+    fun eraseOlder() = Unit
+
     fun setAside()
 
     fun delete()
 }
 
-internal class ReplacedFile(private val file: File, private val storage: Storage) : Medium {
+internal class ReplacedFile(private val file: File, private val storage: Storage, private val usesReserve: Boolean = true) : Medium {
     private val aside = File(file.path + ".damaged")
 
     override fun exists(): Boolean = file.exists()
 
     override fun read(): ByteArray = file.readBytes()
 
-    override fun write(content: ByteArray): Boolean = storage.tryToReplace(file, content)
+    override fun write(content: ByteArray): Boolean = storage.tryToReplace(file, content, usesReserve)
 
     override fun setAside() {
         aside.delete()
@@ -49,6 +51,10 @@ internal class OverwrittenFile(
         val isWritten = storage.tryToWrite(slots.totalBytes) { slots.write(content) }
         if (isWritten) replaced.delete()
         return isWritten
+    }
+
+    override fun eraseOlder() {
+        storage.tryWithoutReserve(slots::eraseOlder)
     }
 
     override fun setAside() {

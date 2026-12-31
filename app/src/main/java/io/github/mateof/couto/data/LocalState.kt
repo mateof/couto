@@ -8,8 +8,11 @@ import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.TimeGrant
 import io.github.mateof.couto.engine.Tracking
 import io.github.mateof.couto.engine.with
+import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
+
+private val askedLocationIsShown = Duration.ofHours(12)
 
 data class PanelOrder(val id: String, val isActive: Boolean, val until: Instant?, val askedAt: Instant?)
 
@@ -50,10 +53,13 @@ data class LocalState(
     val areRulesLost: Boolean = false,
     val tracking: Tracking? = null,
     val locatedAt: Instant? = null,
+    val locatedSeenAt: Instant? = null,
     val isLocationBorrowed: Boolean = false,
 ) {
     fun inventoryOver(installed: Set<String>): AppInventory =
         if (areRulesLost && inventory == AppInventory()) AppInventory(known = installed) else inventory
+
+    fun askedLocationToShow(now: Instant): Instant? = locatedAt?.takeIf { locatedSeenAt == null || locatedSeenAt.isAfter(now - askedLocationIsShown) }
 
     fun extraOn(now: ZonedDateTime): ExtraTime? = extra.with(grants, now)
 }

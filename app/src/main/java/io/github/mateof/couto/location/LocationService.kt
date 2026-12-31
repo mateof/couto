@@ -16,11 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 class LocationService : Service() {
@@ -71,16 +69,10 @@ class LocationService : Service() {
 
     private suspend fun record(tracking: Tracking, sharing: LocationSharing) {
         val sampler = TrackSampler(tracking.every)
-        val interval = MutableStateFlow(sampler.interval(power.isInteractive, couto.time.instant()))
         sharing.recorded = tracking
         couto.monitor.evaluateSoon()
         try {
-            interval.collectLatest { every ->
-                merge(couto.positions.updates(every), sharing.refreshes.map { null }).collect { position ->
-                    if (position != null && sampler.keep(position)) couto.trebello.moved(position)
-                    interval.value = sampler.interval(power.isInteractive, couto.time.instant())
-                }
-            }
+            sampler.record(couto.positions::updates, sharing.refreshes, power::isInteractive, couto.time::instant) { couto.trebello.moved(it, tracking) }
         } finally {
             sharing.recorded = null
         }
