@@ -46,7 +46,7 @@
     <string name="schedule_text">%1$s, de %2$s a %3$s</string>
     <string name="schedule_text_next_day">%1$s, de %2$s a %3$s do día seguinte</string>
     <string name="visibility_title">Que ven os meus pais</string>
-    <string name="visibility_text">Este móbil non está vinculado a ningún panel. Non sae nada del. Os teus pais só poden ver isto aquí, co seu PIN.</string>
+    <string name="visibility_text">Este móbil non está vinculado a ningún panel. Os teus datos non saen del. Os teus pais só poden ver isto aquí, co seu PIN.</string>
     <string name="visibility_yes">Ven</string>
     <string name="visibility_no">Non ven</string>
     <string name="visible_usage">Canto tempo usas cada aplicación. Hoxe: %1$s en total.</string>
@@ -331,4 +331,35 @@
         <item quantity="one">Trebello non aceptou %1$d dato deste móbil.</item>
         <item quantity="other">Trebello non aceptou %1$d datos deste móbil.</item>
     </plurals>
+    <string name="updates">Actualizacións</string>
+    <string name="updates_text">Couto busca versións novas en GitHub cada 6 horas. Descárgaas cunha rede sen límite de datos, ou con calquera se pasan 3 días sen ela, e instálaas coa pantalla apagada.</string>
+    <string name="update_installed">Versión instalada: %1$s</string>
+    <string name="update_last_check">Última comprobación: %1$s</string>
+    <string name="update_check">Buscar actualizacións</string>
+    <string name="update_now">Actualizar agora</string>
+    <string name="update_not_checked">Aínda non se comprobou</string>
+    <string name="update_checking">Buscando actualizacións…</string>
+    <string name="update_none">Couto está actualizado</string>
+    <string name="update_no_releases">Aínda non hai versións publicadas</string>
+    <string name="update_check_failed">Non se puido comprobar</string>
+    <string name="update_available">Hai unha versión nova: %1$s</string>
+    <string name="update_available_text">Instalarase soa. Tamén podes actualizar agora, con calquera rede.</string>
+    <string name="update_downloading">Descargando a versión %1$s</string>
+    <string name="update_percent">%1$d %%</string>
+    <string name="update_installing">Instalando a versión %1$s</string>
+    <string name="update_installing_text">Couto pecharase un momento e volverá funcionar só. Os límites seguen activos.</string>
+    <string name="update_failed">Non se puido actualizar á versión %1$s</string>
+    <string name="update_waiting_network">Descargarase cunha rede sen límite de datos, ou con calquera se pasan 3 días sen ela.</string>
+    <string name="update_waiting_call">Hai unha chamada en curso. Instalarase despois, coa pantalla apagada.</string>
+    <string name="update_waiting_screen">Xa está descargada. Instalarase coa pantalla apagada.</string>
+    <string name="update_unexpected">GitHub non respondeu como se agardaba. Volverase intentar.</string>
+    <string name="update_no_space">Non hai espazo libre abondo. Borra algo e volve intentalo.</string>
+    <string name="update_damaged">O ficheiro descargado non é o que se anunciou. Borrouse sen instalalo.</string>
+    <string name="update_other_signer">O ficheiro descargado non leva a sinatura de Couto. Borrouse sen instalalo.</string>
+    <string name="update_not_owner">Couto non é o administrador deste móbil e non pode instalar nada.</string>
+    <string name="update_needs_confirmation">Android pide unha confirmación que Couto non pode dar. Volverase intentar.</string>
+    <string name="update_blocked">Android ou a súa protección bloquearon a instalación. Volverase intentar.</string>
+    <string name="update_incompatible">A versión nova non é compatible con este móbil.</string>
+    <string name="update_rejected">Android non puido instalar a versión nova. Volverase intentar.</string>
+    <string name="update_android_code">Código de Android: %1$d.</string>
 </resources>

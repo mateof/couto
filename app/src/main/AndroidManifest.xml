@@ -91,6 +91,11 @@
             android:foregroundServiceType="systemExempted"
             tools:ignore="ForegroundServicePermission" />
 
+        <service
+            android:name=".update.UpdateJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".admin.AdminReceiver"
             android:exported="true"
@@ -105,6 +110,10 @@
 
         <receiver
             android:name=".trebello.SyncAlarm"
+            android:exported="false" />
+
+        <receiver
+            android:name=".update.InstallReceiver"
             android:exported="false" />
 
         <receiver

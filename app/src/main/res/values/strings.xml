@@ -47,7 +47,7 @@
     <string name="schedule_text">%1$s, from %2$s to %3$s</string>
     <string name="schedule_text_next_day">%1$s, from %2$s to %3$s the next day</string>
     <string name="visibility_title">What my parents can see</string>
-    <string name="visibility_text">This phone is not linked to any panel. Nothing leaves it. Your parents can only see this here, with their PIN.</string>
+    <string name="visibility_text">This phone is not linked to any panel. Your data does not leave it. Your parents can only see this here, with their PIN.</string>
     <string name="visibility_yes">They can see</string>
     <string name="visibility_no">They cannot see</string>
     <string name="visible_usage">How long you use each app. Today: %1$s in total.</string>
@@ -332,4 +332,35 @@
         <item quantity="one">Trebello did not accept %1$d item from this phone.</item>
         <item quantity="other">Trebello did not accept %1$d items from this phone.</item>
     </plurals>
+    <string name="updates">Updates</string>
+    <string name="updates_text">Couto looks for new versions on GitHub every 6 hours. It downloads them on a network without a data limit, or on any network after 3 days without one, and installs them with the screen off.</string>
+    <string name="update_installed">Installed version: %1$s</string>
+    <string name="update_last_check">Last checked: %1$s</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_now">Update now</string>
+    <string name="update_not_checked">Not checked yet</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_none">Couto is up to date</string>
+    <string name="update_no_releases">No versions have been published yet</string>
+    <string name="update_check_failed">Could not check</string>
+    <string name="update_available">There is a new version: %1$s</string>
+    <string name="update_available_text">It will install by itself. You can also update now, on any network.</string>
+    <string name="update_downloading">Downloading version %1$s</string>
+    <string name="update_percent">%1$d%%</string>
+    <string name="update_installing">Installing version %1$s</string>
+    <string name="update_installing_text">Couto will close for a moment and start again by itself. The limits stay active.</string>
+    <string name="update_failed">Could not update to version %1$s</string>
+    <string name="update_waiting_network">It will be downloaded on a network without a data limit, or on any network after 3 days without one.</string>
+    <string name="update_waiting_call">There is a call in progress. It will be installed afterwards, with the screen off.</string>
+    <string name="update_waiting_screen">It is already downloaded. It will be installed with the screen off.</string>
+    <string name="update_unexpected">GitHub did not answer as expected. It will be tried again.</string>
+    <string name="update_no_space">There is not enough free space. Delete something and try again.</string>
+    <string name="update_damaged">The downloaded file is not the announced one. It was deleted without installing it.</string>
+    <string name="update_other_signer">The downloaded file is not signed by Couto. It was deleted without installing it.</string>
+    <string name="update_not_owner">Couto is not the administrator of this phone and cannot install anything.</string>
+    <string name="update_needs_confirmation">Android asks for a confirmation that Couto cannot give. It will be tried again.</string>
+    <string name="update_blocked">Android or its protection blocked the installation. It will be tried again.</string>
+    <string name="update_incompatible">The new version is not compatible with this phone.</string>
+    <string name="update_rejected">Android could not install the new version. It will be tried again.</string>
+    <string name="update_android_code">Android code: %1$d.</string>
 </resources>

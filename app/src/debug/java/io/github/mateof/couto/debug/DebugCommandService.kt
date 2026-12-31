@@ -69,6 +69,12 @@ class DebugCommandService : Service() {
             "refuse-resume" -> (application as DebugCoutoApp).refusedApp = app
             "release-status" -> couto.releaseReport.status.value
             "abandon" -> abandon()
+            "update-server" -> (application as DebugCoutoApp).updateServer = intent.getStringExtra("url")
+            "update-check" -> runBlocking { couto.updating { check() } }
+            "update-now" -> runBlocking { couto.updating { updateNow() } }
+            "update-soon" -> couto.updateSoon()
+            "update-status" -> couto.updater?.status?.value
+            "update-crash" -> (application as DebugCoutoApp).crashingVersion = intent.getIntExtra("versionCode", 0)
             "crash" -> handler.post { error("Crash requested over adb") }
             else -> "unknown command"
         }

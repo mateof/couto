@@ -24,11 +24,11 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - "Unlock as administrator" on every lock screen. It works offline.
 - A "What my parents see" screen for the person using the phone.
 - Works offline and after a restart, in Spanish, Galician and English.
+- Updates itself from the releases published on GitHub, without asking and keeping the limits. Also from "For parents", "Updates". Details in [docs/RELEASING.md](docs/RELEASING.md#cómo-se-actualizan-los-móviles) (in Spanish).
 
 ## Planned
 
 - Lost mode and messages.
-- Automatic updates from the published releases.
 
 ## Known limits
 
@@ -48,6 +48,8 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - If a blocked keyboard, dialer or launcher is the only one that works, Couto does not pause it, so the phone is not left without one. Its time counts and it is covered when opened, except during a call. The same happens on Android 13 or earlier with a default dialer other than the system one.
 - A keyboard can still be used over other apps when it is the only one left and it is blocked: only its own screen is covered.
 - Without usage access, time cannot be measured. Until it is back, apps with a limit are blocked and, if there is a total limit, so are all others except the always allowed ones.
+- While it updates, Couto closes and starts again. Meanwhile it neither counts time nor shows its screens, but whatever was blocked stays blocked.
+- If a published version fails on start, Couto first looks for another one that fixes it. [Not every failure is covered](docs/RELEASING.md#si-una-versión-falla-al-arrancar) (in Spanish), and Android does not allow going back to the previous one.
 - If the app fails three times in 5 minutes, it releases the lock screen for 30 minutes so the phone stays usable. The other restrictions remain and a notice is recorded.
 
 ## What Couto will not do
@@ -94,6 +96,9 @@ adb shell am broadcast -a lock -n io.github.mateof.couto/.debug.DebugCommandRece
 | `extra` | `--ei minutes 15`, plus `--es app package` for a single app |
 | `receive-lock` | `--es id identifier` |
 | `notices-add` | `--ei count 40`: adds failed PIN alerts |
+| `update-server` | `--es url http://10.0.2.2:8000`: looks for releases on that server instead of GitHub. Without parameters, it goes back to GitHub |
+| `update-crash` | `--ei versionCode 2000`: that version crashes on start. With 0, it stops crashing |
+| `update-check`, `update-now`, `update-soon`, `update-status` | |
 | `rules-clear`, `lock`, `unlock`, `release`, `release-status`, `crash` | |
 | `refuse-resume` | `--es app package`: simulates that Android does not resume it. Without parameters, it stops simulating |
 | `abandon` | Stops being the administrator without undoing anything. For testing only |

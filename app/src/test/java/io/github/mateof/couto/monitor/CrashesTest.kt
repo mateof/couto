@@ -25,4 +25,19 @@ class CrashesTest {
         assertFalse(crashesAt(0, 1).isLockReleased(start + minute))
         assertFalse(crashesAt(0, 3, 6).isLockReleased(start + 6 * minute))
     }
+
+    @Test
+    fun `it is failing after two crashes in less than an hour even if they are far apart`() {
+        assertFalse(crashesAt(0).isFailing(start))
+        assertTrue(crashesAt(0, 15).isFailing(start + 15 * minute))
+        assertTrue(crashesAt(0, 15, 30, 45, 60).isFailing(start + 104 * minute))
+        assertTrue(crashesAt(0, 1, 2, 17).isFailing(start + 17 * minute))
+    }
+
+    @Test
+    fun `it is no longer failing an hour after the last crash but one`() {
+        assertFalse(crashesAt(0, 15).isFailing(start + 60 * minute))
+        assertFalse(crashesAt(0, 61).isFailing(start + 61 * minute))
+        assertFalse(crashesAt(10, 11).isFailing(start))
+    }
 }

@@ -22,7 +22,37 @@ Cada mezcla en `main` publica una versión. No hay que cambiar ningún número a
 ## Qué se publica
 
 - `couto.apk`, firmado.
-- `update.json`, con `version`, `versionCode`, `sha256` y `url`. Lo usará la actualización automática, que está prevista.
+- `update.json`, con `version`, `versionCode`, `sha256` y `url`. Lo lee la actualización automática.
+
+**No borres ni cambies esos nombres ni sus ficheros**: los móviles los buscan en `releases/latest/download/update.json`. Tampoco marques una versión como *pre-release* si quieres que llegue a los móviles.
+
+## Cómo se actualizan los móviles
+
+1. Couto lee `update.json` cada 6 horas, o al tocar «Buscar actualizaciones» en «Para padres», «Actualizaciones».
+2. Si `versionCode` es mayor que el instalado, descarga `couto.apk`, de 64 MB como mucho. Por su cuenta, con una red sin límite de datos, o con cualquiera si pasan 3 días sin ella. Con «Actualizar ahora», con cualquiera.
+3. Comprueba el SHA-256, el paquete, que la versión sea la anunciada y que la firma sea la misma que la de la aplicación instalada. Si algo no cuadra, borra el fichero.
+4. Instala sin preguntar, con la pantalla apagada y sin llamadas en curso. «Actualizar ahora» no espera a la pantalla. Si hay una llamada, la deja descargada y se instala sola después, ya con la pantalla apagada.
+5. Couto se cierra, se sustituye y vuelve a arrancar solo. Las reglas, los bloqueos y el vínculo se conservan.
+
+Si una versión falla, se vuelve a intentar a la hora, a las 2, a las 4 y así hasta cada 3 días. Los fallos de red o de espacio se reintentan antes, a partir de 15 minutos. Una versión nueva empieza de cero. El motivo se ve en «Actualizaciones».
+
+### Si una versión falla al arrancar
+
+Si Couto se cierra por un fallo 2 veces en menos de 1 hora, al volver a arrancar busca una versión nueva antes de iniciar lo demás, sin esperar las 6 horas. Si la hay, la descarga con cualquier red y la instala sin esperar a la pantalla apagada, solo a que no haya una llamada. Lo repite como mucho cada 15 minutos, mientras siga fallando. Si nada lo arranca antes, Android vuelve a intentarlo entre 15 y 30 minutos después.
+
+Couto no vigila mientras tanto, 8 segundos como mucho, porque Android cierra las aplicaciones que tardan demasiado en arrancar. Si la descarga no cabe en ese tiempo y Couto vuelve a caer, sigue donde se quedó en el siguiente intento. Con una red lenta puede necesitar varios.
+
+No cubre estos casos:
+
+- La versión falla en la propia actualización, en lo que usa para actualizarse o antes de llegar a ella.
+- Los cierres están más separados, o la aplicación se queda colgada sin cerrarse.
+- El móvil no tiene conexión o espacio, o la versión nueva tampoco se puede instalar.
+
+### Retirar y probar versiones
+
+- **Para retirar una versión**, borra su *release*. Los móviles que aún no la hayan instalado la olvidan en la siguiente comprobación. Los demás necesitan una versión con un número mayor: Android no permite volver a una anterior.
+- Una versión instalada no admite `adb`. **Si una versión rompe la actualización, no hay forma de arreglarla a distancia**: prueba antes a actualizar desde la anterior.
+- `update.json` y `couto.apk` deben salir de la misma publicación. Cambiar la clave de firma impide actualizar.
 
 ## Clave de firma
 

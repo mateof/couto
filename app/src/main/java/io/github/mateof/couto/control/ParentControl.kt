@@ -20,6 +20,7 @@ import io.github.mateof.couto.policy.BaseRestrictions
 import io.github.mateof.couto.policy.DeviceRelease
 import io.github.mateof.couto.policy.ReleaseResult
 import io.github.mateof.couto.policy.ReleaseStep
+import io.github.mateof.couto.update.UpdateJob
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -90,6 +91,7 @@ class ParentControl(private val context: Context) {
         if (app.releaseReport.isRunning) return null
         app.releaseReport.show(ReleaseStatus.Running)
         return app.scope.launch(app.monitor.dispatcher) {
+            app.updating { stop() }
             val result = deviceRelease().run(leavePausedApps)
             when (result) {
                 is ReleaseResult.StillPaused -> {
@@ -118,6 +120,7 @@ class ParentControl(private val context: Context) {
                 ReleaseStep("launcher") { app.roles.releaseLauncher() },
             ) + BaseRestrictions(context).releaseSteps() + listOf(
                 ReleaseStep("watchdog") { WatchdogJob.cancel(context) },
+                ReleaseStep("updates") { UpdateJob.cancel(context) },
                 ReleaseStep("monitor") { MonitorService.stop(context) },
             )
         },

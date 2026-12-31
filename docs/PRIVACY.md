@@ -2,7 +2,7 @@
 
 ## Versión actual
 
-Sin vincular, Couto no se conecta a ningún sitio. Si un adulto lo vincula con Trebello, se conecta solo a esa instancia, que aloja la propia familia. No hay servidores de Couto ni de terceros.
+Couto se conecta a GitHub para buscar sus propias versiones nuevas, sin enviar datos del móvil ni de la familia. Si un adulto lo vincula con Trebello, se conecta también a esa instancia, que aloja la propia familia. A nada más. No hay servidores de Couto, y ningún dato de la familia va a terceros.
 
 | Permiso | Para qué se usa |
 |---|---|
@@ -12,8 +12,8 @@ Sin vincular, Couto no se conecta a ningún sitio. Si un adulto lo vincula con T
 | Estado del teléfono | Saber si hay una llamada en curso, para poder volver a ella desde el bloqueo. No lee el número ni el historial. Couto se lo concede a sí mismo |
 | Notificaciones | Mostrar que Couto está activo y avisar del tiempo que queda. Couto se lo concede a sí mismo al preparar el móvil |
 | Ocultar ventanas flotantes | Que ninguna aplicación tape las pantallas de Couto ni capture el PIN |
-| Internet y estado de la red | Hablar con el Trebello vinculado y volver a intentarlo al recuperar la conexión |
-| Mantener el móvil despierto | Terminar un envío o una orden con la pantalla apagada, como mucho 1 minuto cada vez, y anotar cada posición del recorrido, como mucho 10 segundos |
+| Internet y estado de la red | Hablar con el Trebello vinculado, volver a intentarlo al recuperar la conexión y buscar y descargar versiones nuevas de Couto |
+| Mantener el móvil despierto | Terminar un envío o una orden con la pantalla apagada, como mucho 1 minuto cada vez, descargar e instalar una versión nueva, como mucho 16 minutos, y anotar cada posición del recorrido, como mucho 10 segundos |
 | Ubicación, también en segundo plano | Decir dónde está el móvil cuando alguien lo pide en Trebello y seguir el recorrido mientras esté activado. Couto se lo concede a sí mismo la primera vez que hace falta, no antes, y Android avisa. Usa el GPS y la red del sistema, sin servicios de Google propios |
 | Cámara | Leer el código QR al vincular. Se pide al tocar «Escanear el código». La imagen se analiza en el móvil, sin guardarla ni enviarla. Se puede escribir el código en su lugar |
 | Funcionar sin límite de batería | Que Android no detenga Couto. Se pide en el asistente y se puede rechazar |
@@ -32,6 +32,7 @@ Sin vincular, Couto no se conecta a ningún sitio. Si un adulto lo vincula con T
 - Las posiciones, durante 7 días: hora, latitud, longitud y precisión. Solo las del recorrido activado y las que se han pedido. Una posición pedida que no se haya podido enviar sigue el mismo plazo, y se borra en cuanto Trebello la recibe o la rechaza. Todas se borran al desvincular, al liberar el móvil o si Trebello lo desvincula.
 - La hora de la última vez que se pidió la ubicación y la de la primera vez que se vio en el inicio, para enseñarla hasta 12 horas después de verla, y si Couto la ha encendido, para volver a apagarla.
 - Lo que falta por enviar a Trebello, hasta que haya conexión: como mucho 500 avisos, 50 peticiones y el uso de 30 días. También lo último que Trebello no aceptó, sin su contenido.
+- La última búsqueda de actualizaciones, la versión nueva que haya y por qué falló, si ha fallado. El fichero descargado se borra al instalarlo o si no es válido.
 - El PIN y el código de recuperación, solo como resumen criptográfico (PBKDF2). No se pueden leer.
 
 Todo queda en el almacenamiento privado de Couto y fuera de las copias de seguridad de Android. Se borra al liberar el móvil, salvo el resultado de la liberación, que desaparece al desinstalar Couto. La pantalla «Qué ven mis padres» lo explica a quien usa el móvil.
@@ -65,13 +66,19 @@ Trebello también ve la dirección IP desde la que se conecta el móvil, como cu
 - La clave de acceso no viaja a otra dirección, aunque el servidor redirija a ella. Si Trebello anuncia una dirección de red local, solo se usa si es https.
 - La clave de acceso y la de los códigos se destruyen al desvincular, al liberar el móvil o si Trebello las anula. Al desvincular o liberar se borra también lo que faltaba por enviar. Si las anula Trebello, eso se guarda y solo se envía si se vuelve a vincular con el mismo dispositivo de la misma dirección. Las reglas y el bloqueo se conservan al desvincular.
 
+## Qué se pide a GitHub
+
+Cada 6 horas, al tocar «Buscar actualizaciones» o «Actualizar ahora», y al arrancar después de fallar varias veces seguidas, Couto lee el número de la última versión publicada en `github.com/mateof/couto`. Si es más nueva, descarga el fichero: con una red sin límite de datos, o con cualquiera si pasan 3 días sin ella, si lo pide un adulto o si Couto está fallando. No usa cuenta ni identificador, y se presenta solo como «Couto», sin el modelo, la versión de Android ni la instalada.
+
+GitHub ve la dirección IP desde la que se conecta el móvil y la hora, como cualquier servidor. No se puede desactivar.
+
 ## Lo que Couto nunca hará
 
 - Leer mensajes ni conversaciones de otras aplicaciones.
 - Grabar la pantalla, la cámara o el micrófono.
 - Ocultarse o engañar a quien usa el móvil.
 - Mirar la ubicación sin que se vea en el móvil.
-- Usar publicidad, analíticas o servidores de terceros.
+- Usar publicidad o analíticas, ni enviar datos de la familia a terceros.
 
 ## Trebello
 

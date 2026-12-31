@@ -56,6 +56,7 @@ private sealed interface ParentRoute {
     data object Schedules : ParentRoute
     data class EditSchedule(val schedule: Schedule?) : ParentRoute
     data object Notices : ParentRoute
+    data object Updates : ParentRoute
     data object ChangePin : ParentRoute
 }
 
@@ -96,6 +97,7 @@ fun ParentPanel(
         ParentRoute.Schedules -> SchedulesScreen(state.rules.schedules, goBack) { routes.add(ParentRoute.EditSchedule(it)) }
         is ParentRoute.EditSchedule -> ScheduleEditor(route.schedule, goBack)
         ParentRoute.Notices -> NoticesScreen(notices, goBack)
+        ParentRoute.Updates -> context.couto.updater?.let { UpdatesScreen(it, goBack) }
         ParentRoute.ChangePin -> if (hasFailedToSave) NotSavedPage(goBack) else NewPinFlow(goBack) { pin, code ->
             scope.launch {
                 val isSaved = withContext(Dispatchers.Default) { context.couto.pinVault.save(pin, code) }
@@ -119,6 +121,7 @@ private fun PanelHome(
     val hasUnsavedChanges by context.couto.storage.hasUnsavedChanges.collectAsState()
     val hasNewerData by context.couto.storage.hasNewerData.collectAsState()
     val syncStatus by context.couto.trebello.status.collectAsState()
+    val updateStatus = context.couto.updater?.run { status.collectAsState().value }
     val isPaused = snapshot != null && state.unlock.isPaused(snapshot.now.toInstant())
     Page(stringResource(R.string.for_parents), onBack) {
         if (hasNewerData) {
@@ -173,6 +176,9 @@ private fun PanelHome(
                 stringResource(R.string.connection),
                 link?.let { connectionTitle(it, syncStatus) } ?: stringResource(R.string.connection_none),
             ) { onOpen(ParentRoute.Connection) }
+            if (updateStatus != null) {
+                NavigationRow(stringResource(R.string.updates), updateTitle(updateStatus)) { onOpen(ParentRoute.Updates) }
+            }
             NavigationRow(stringResource(R.string.change_pin)) { onOpen(ParentRoute.ChangePin) }
         }
         ReleaseButton()

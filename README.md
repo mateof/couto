@@ -24,11 +24,11 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - «Desbloquear como administrador» en todas las pantallas de bloqueo. Funciona sin conexión.
 - Pantalla «Qué ven mis padres» para quien usa el móvil.
 - Funciona sin conexión y después de reiniciar, en castellano, gallego e inglés.
+- Se actualiza solo desde las versiones publicadas en GitHub, sin preguntar y conservando los límites. También desde «Para padres», «Actualizaciones». El detalle está en [docs/RELEASING.md](docs/RELEASING.md#cómo-se-actualizan-los-móviles).
 
 ## Previsto
 
 - Modo perdido y mensajes.
-- Actualización automática desde las versiones publicadas.
 
 ## Límites conocidos
 
@@ -48,6 +48,8 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Si un teclado, un marcador o un lanzador bloqueado es el único que funciona, Couto no lo pausa para no dejar el móvil sin él. Su tiempo cuenta y se tapa al abrirlo, salvo durante una llamada. Lo mismo pasa en Android 13 o anterior con un marcador predeterminado que no sea el del sistema.
 - Un teclado se puede seguir usando sobre otras aplicaciones aunque no quede otro y esté bloqueado: solo se tapa su propia pantalla.
 - Sin el permiso de acceso al uso no se puede medir el tiempo. Hasta que vuelva, se bloquean las aplicaciones con límite y, si hay límite total, todas menos las siempre permitidas.
+- Al actualizarse, Couto se cierra y vuelve a arrancar. Mientras tanto no cuenta el tiempo ni muestra sus pantallas, pero lo que ya estaba bloqueado sigue bloqueado.
+- Si una versión publicada falla al arrancar, Couto busca antes que nada otra que la arregle. [No cubre todos los fallos](docs/RELEASING.md#si-una-versión-falla-al-arrancar), y Android no permite volver a la anterior.
 - Si la aplicación falla tres veces en 5 minutos, suelta la pantalla de bloqueo durante 30 minutos para no dejar el móvil inservible. Las demás restricciones siguen y queda un aviso.
 
 ## Lo que Couto no hará
@@ -94,6 +96,9 @@ adb shell am broadcast -a lock -n io.github.mateof.couto/.debug.DebugCommandRece
 | `extra` | `--ei minutes 15`, y `--es app paquete` si es para una sola |
 | `receive-lock` | `--es id identificador` |
 | `notices-add` | `--ei count 40`: añade avisos de intentos de PIN fallidos |
+| `update-server` | `--es url http://10.0.2.2:8000`: busca las versiones en ese servidor en lugar de GitHub. Sin parámetros, vuelve a GitHub |
+| `update-crash` | `--ei versionCode 2000`: esa versión falla al arrancar. Con 0, deja de fallar |
+| `update-check`, `update-now`, `update-soon`, `update-status` | |
 | `rules-clear`, `lock`, `unlock`, `release`, `release-status`, `crash` | |
 | `refuse-resume` | `--es app paquete`: simula que Android no la reactiva. Sin parámetros, deja de simularlo |
 | `abandon` | Deja de ser administrador sin deshacer nada. Solo para pruebas |

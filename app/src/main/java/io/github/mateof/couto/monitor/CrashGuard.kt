@@ -16,7 +16,7 @@ class CrashGuard(
     private val releaseLock: () -> Unit,
     private val reportRepeatedFailures: () -> Unit,
 ) {
-    private val file = storage.file("crashes.json", Format(Crashes::toJson, JSONObject::toCrashes))
+    private val file = storage.file("crashes.json", Format(Crashes::toJson, JSONObject::toCrashes, migrations = listOf(::withoutLatest)))
     private val crashes by lazy { CurrentCrashes(file.read().valueOrNull() ?: Crashes()) }
 
     fun install() {
@@ -30,6 +30,8 @@ class CrashGuard(
     }
 
     fun isLockReleased(): Boolean = crashes.value.isLockReleased(now())
+
+    fun isFailing(): Boolean = crashes.value.isFailing(now())
 
     fun record() {
         val moment = now()
@@ -57,27 +59,45 @@ class CrashGuard(
     }
 }
 
-data class Crashes(val recentMillis: List<Long> = emptyList(), val releasedAtMillis: Long? = null) {
+data class Crashes(
+    val recentMillis: List<Long> = emptyList(),
+    val releasedAtMillis: Long? = null,
+    val latestMillis: List<Long> = emptyList(),
+) {
     fun afterCrash(now: Long): Crashes {
         val recent = recentMillis.filter { now - it in 0..WINDOW_MILLIS } + now
-        return if (recent.size >= CRASHES_TO_RELEASE) Crashes(releasedAtMillis = now) else copy(recentMillis = recent)
+        val latest = (latestMillis + now).takeLast(CRASHES_TO_FAIL)
+        return if (recent.size >= CRASHES_TO_RELEASE) {
+            Crashes(releasedAtMillis = now, latestMillis = latest)
+        } else {
+            copy(recentMillis = recent, latestMillis = latest)
+        }
     }
 
     fun isLockReleased(now: Long): Boolean =
         releasedAtMillis != null && now - releasedAtMillis in 0 until RELEASED_MILLIS
 
+    fun isFailing(now: Long): Boolean =
+        latestMillis.size == CRASHES_TO_FAIL && latestMillis.all { now - it in 0 until FAILING_MILLIS }
+
     private companion object {
         const val CRASHES_TO_RELEASE = 3
+        const val CRASHES_TO_FAIL = 2
         val WINDOW_MILLIS = Duration.ofMinutes(5).toMillis()
         val RELEASED_MILLIS = Duration.ofMinutes(30).toMillis()
+        val FAILING_MILLIS = Duration.ofHours(1).toMillis()
     }
 }
 
 private fun Crashes.toJson() = JSONObject()
     .put("recent", JSONArray(recentMillis))
     .put("releasedAt", releasedAtMillis)
+    .put("latest", JSONArray(latestMillis))
+
+private fun withoutLatest(crashes: JSONObject): JSONObject = crashes.put("latest", JSONArray())
 
 private fun JSONObject.toCrashes(): Crashes {
-    val recent = getJSONArray("recent")
-    return Crashes(List(recent.length(), recent::getLong), getOrNull("releasedAt", JSONObject::getLong))
+    return Crashes(millis("recent"), getOrNull("releasedAt", JSONObject::getLong), millis("latest"))
 }
+
+private fun JSONObject.millis(key: String): List<Long> = getJSONArray(key).let { List(it.length(), it::getLong) }

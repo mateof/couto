@@ -27,6 +27,7 @@ import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.couto
 import io.github.mateof.couto.lock.ScreenLock
 import io.github.mateof.couto.policy.BaseRestrictions
+import io.github.mateof.couto.update.UpdateJob
 
 class MonitorService : Service() {
     private val screenReceiver = receiver {
@@ -36,6 +37,7 @@ class MonitorService : Service() {
     private val screenOffReceiver = receiver {
         couto.monitor.save()
         couto.trebello.screenTurnedOff()
+        couto.updateSoon()
     }
     private val packageReceiver = receiver { couto.monitor.appsChanged() }
 
@@ -47,6 +49,7 @@ class MonitorService : Service() {
             if (network == usable || !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
             usable = network
             couto.trebello.networkValidated()
+            couto.updateSoon()
         }
 
         override fun onAvailable(network: Network) = couto.trebello.networkChanged()
@@ -65,6 +68,7 @@ class MonitorService : Service() {
         connectivity.registerDefaultNetworkCallback(networkCallback)
         if (couto.store.state.value.isSetUp && couto.releaseReport.canManage(DeviceOwner(this).isActive)) BaseRestrictions(this).apply()
         WatchdogJob.schedule(this)
+        UpdateJob.schedule(this)
         val screenLock = ScreenLock(this)
         if (screenLock.isActive) screenLock.show()
     }

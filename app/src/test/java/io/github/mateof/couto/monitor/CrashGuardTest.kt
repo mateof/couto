@@ -41,4 +41,25 @@ class CrashGuardTest {
         repeat(3) { guard().record() }
         assertEquals(listOf("released", "reported"), events)
     }
+
+    @Test
+    fun `the next process knows that the previous ones failed`() {
+        guard().record()
+        assertFalse(guard().isFailing())
+
+        guard().record()
+
+        assertTrue(guard().isFailing())
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `the failures saved by a previous version are still counted`() {
+        test.install("52bf361", "crashes.json")
+
+        assertFalse(guard().isFailing())
+        repeat(3) { guard().record() }
+
+        assertEquals(listOf("released", "reported"), events)
+    }
 }

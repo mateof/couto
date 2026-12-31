@@ -1,11 +1,34 @@
 package io.github.mateof.couto.debug
 
+import android.content.Context
+import android.net.Network
 import io.github.mateof.couto.CoutoApp
 import io.github.mateof.couto.policy.AppSuspender
+import java.net.URL
+import java.net.URLConnection
 
 class DebugCoutoApp : CoutoApp() {
     @Volatile
     var refusedApp: String? = null
+
+    private val updateTests by lazy { getSharedPreferences("update-tests", Context.MODE_PRIVATE) }
+
+    var updateServer: String?
+        get() = updateTests.getString("server", null)
+        set(server) = updateTests.edit().putString("server", server).apply()
+
+    var crashingVersion: Int
+        get() = updateTests.getInt("crashing", 0)
+        set(versionCode) = updateTests.edit().putInt("crashing", versionCode).apply()
+
+    override fun onCreate() {
+        super.onCreate()
+        val installed = packageManager.getPackageInfo(packageName, 0).longVersionCode
+        if (installed == crashingVersion.toLong()) error("Crash on start requested over adb")
+    }
+
+    override fun openUpdateConnection(network: Network, url: URL): URLConnection =
+        super.openUpdateConnection(network, updateServer?.let { URL(it + url.path) } ?: url)
 
     override fun createSuspender(): AppSuspender = RefusingSuspender(super.createSuspender()) { refusedApp }
 }

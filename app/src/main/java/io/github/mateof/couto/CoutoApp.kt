@@ -2,6 +2,7 @@ package io.github.mateof.couto
 
 import android.app.Application
 import android.content.Context
+import android.net.Network
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -47,10 +48,18 @@ import io.github.mateof.couto.trebello.Outbox
 import io.github.mateof.couto.trebello.Reports
 import io.github.mateof.couto.trebello.SyncPlan
 import io.github.mateof.couto.trebello.Trebello
+import io.github.mateof.couto.update.AndroidUpdatePhone
+import io.github.mateof.couto.update.ReleaseServer
+import io.github.mateof.couto.update.Updater
+import io.github.mateof.couto.update.waitForRescue
+import java.io.File
+import java.net.URL
+import java.net.URLConnection
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -109,6 +118,15 @@ open class CoutoApp : Application() {
         )
     }
 
+    val updater: Updater? by lazy {
+        try {
+            Updater(storage, File(noBackupFilesDir, "update"), ReleaseServer(SystemClock::elapsedRealtime), AndroidUpdatePhone(this))
+        } catch (error: Throwable) {
+            Log.e("CoutoUpdate", "Could not prepare the updates", error)
+            null
+        }
+    }
+
     private val crashGuard by lazy {
         CrashGuard(
             storage = storage,
@@ -121,15 +139,33 @@ open class CoutoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         crashGuard.install()
+        if (crashGuard.isFailing()) waitForRescue(scope) { updating(it) }
         if (releaseReport.wasInterrupted) recoverInterruptedRelease()
         scope.launch { trebello.run() }
+        updateSoon()
     }
+
+    fun updateSoon() {
+        scope.launch { updating { updateWhenPossible() } }
+    }
+
+    suspend fun <T> updating(action: suspend Updater.() -> T): T? = try {
+        updater?.action()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        Log.e("CoutoUpdate", "The updater failed", error)
+        null
+    }
+
+    open fun openUpdateConnection(network: Network, url: URL): URLConnection = network.openConnection(url)
 
     fun forgetEverything() {
         trebello.forget()
         monitor.forget()
         crashGuard.forget()
         notices.clear()
+        updater?.forget()
         store.clear()
         storage.clear()
     }
