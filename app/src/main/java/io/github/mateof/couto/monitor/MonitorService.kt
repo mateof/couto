@@ -27,6 +27,7 @@ import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.couto
 import io.github.mateof.couto.lock.ScreenLock
 import io.github.mateof.couto.policy.BaseRestrictions
+import io.github.mateof.couto.policy.OwnerPolicies
 import io.github.mateof.couto.update.UpdateJob
 
 class MonitorService : Service() {
@@ -63,10 +64,9 @@ class MonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        grantOwnPermissions()
+        ownerPolicies().applySoon()
         registerReceivers()
         connectivity.registerDefaultNetworkCallback(networkCallback)
-        if (couto.store.state.value.isSetUp && couto.releaseReport.canManage(DeviceOwner(this).isActive)) BaseRestrictions(this).apply()
         WatchdogJob.schedule(this)
         UpdateJob.schedule(this)
         val screenLock = ScreenLock(this)
@@ -90,6 +90,15 @@ class MonitorService : Service() {
         couto.monitor.evaluateSoon()
         return START_STICKY
     }
+
+    private fun ownerPolicies() = OwnerPolicies(
+        scope = couto.scope,
+        releaseThread = couto.monitor.dispatcher,
+        canManage = { couto.releaseReport.canManage(DeviceOwner(this).isActive) },
+        isSetUp = { couto.store.state.value.isSetUp },
+        grantPermissions = ::grantOwnPermissions,
+        applyRestrictions = { BaseRestrictions(this).apply() },
+    )
 
     private fun grantOwnPermissions() {
         val owner = DeviceOwner(this)

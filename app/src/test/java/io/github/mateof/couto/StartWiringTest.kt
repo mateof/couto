@@ -24,6 +24,16 @@ class StartWiringTest {
     }
 
     @Test
+    fun `the monitor service asks for its policies in the thread that releases the device and before the first check`() {
+        assertTrue("releaseThread = couto.monitor.dispatcher," in source("monitor/MonitorService.kt"))
+        assertTrue("app.scope.launch(app.monitor.dispatcher)" in source("control/ParentControl.kt"))
+        assertTrue("canManage = { couto.releaseReport.canManage(DeviceOwner(this).isActive) }," in source("monitor/MonitorService.kt"))
+        val onCreate = source("monitor/MonitorService.kt").substringAfter("override fun onCreate() {").substringBefore("override fun onDestroy()")
+        assertTrue("ownerPolicies().applySoon()" in onCreate)
+        assertFalse(listOf("grantOwnPermissions", "BaseRestrictions", "evaluateSoon").any(onCreate::contains))
+    }
+
+    @Test
     fun `the lock screen and the main screen open neither the state nor the monitor before Couto is ready`() {
         listOf("lock/LockActivity.kt", "MainActivity.kt").forEach {
             val beforeReady = source(it).substringAfter("private fun Content() {").substringBefore("if (!isReady)", "couto.store")
