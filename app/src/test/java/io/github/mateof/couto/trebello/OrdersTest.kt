@@ -416,6 +416,18 @@ class OrdersTest {
     }
 
     @Test
+    fun `an update whose phone is unlinked just before it starts is neither done nor written`() {
+        phone.onAwake = { if (statuses().isNotEmpty()) trebello.forget() }
+
+        receive(order("actualizar"))
+        waitUntil { trebello.link.value == null }
+        Thread.sleep(200)
+
+        assertEquals(emptyList<String>(), phone.actions)
+        assertTrue(listOf(storage.main, storage.backup).none { File(it, "orders.json").exists() })
+    }
+
+    @Test
     fun `a slow update does not hold the other orders and a second one is not started`() {
         val updating = CompletableFuture<Unit>()
         phone.whileUpdating = { updating.await() }

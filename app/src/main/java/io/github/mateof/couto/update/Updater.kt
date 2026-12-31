@@ -251,7 +251,7 @@ class Updater(
         val release = record.release ?: return outcomeOfCheck()
         if (!phone.canInstall) return fail(UpdateProblem.NOT_DEVICE_OWNER)
         val failed = record.failed
-        if (trigger != UpdateTrigger.PARENT && failed?.canRetry(phone.now()) == false) return UpdateOutcome.Failed(failed.problem)
+        if (failed != null && !failed.canRetry(trigger, phone.now())) return UpdateOutcome.Failed(failed.problem)
         if (phone.reasonToWait(trigger) == WaitReason.LOST_MODE) return wait(WaitReason.LOST_MODE)
         val apk = apkOf(release)
         if (!apk.exists() || problemIn(apk, release) != null) {
@@ -278,13 +278,19 @@ class Updater(
         apk.delete()
         directory.mkdirs()
         val partial = partOf(release)
-        val problem = server.download(network, release, partial, ::hasRoomFor) {
-            stopIfAsked()
-            show(UpdateActivity.Downloading(it))
+        val isWhole = partial.exists() && sha256(partial) == release.sha256
+        val failure = if (isWhole) {
+            null
+        } else {
+            server.download(network, release, partial, ::hasRoomFor) {
+                stopIfAsked()
+                show(UpdateActivity.Downloading(it))
+            }
         }
+        val problem = failure
             ?: problemIn(partial, release)
             ?: UpdateProblem.NO_SPACE.takeUnless { partial.renameTo(apk) }
-        if (problem != null) partial.delete()
+        if (problem != null && problem != UpdateProblem.NO_CONNECTION) partial.delete()
         return problem
     }
 
@@ -310,7 +316,7 @@ class Updater(
     private fun fail(problem: UpdateProblem, androidCode: Int? = null): UpdateOutcome {
         val count = (record.failed?.count ?: 0) + 1
         save(record.copy(failed = FailedUpdate(phone.now(), problem, count, androidCode), installing = null))
-        directory.deleteRecursively()
+        if (problem != UpdateProblem.NO_CONNECTION) directory.deleteRecursively()
         phone.abandonInstalls(except = null)
         return UpdateOutcome.Failed(problem)
     }

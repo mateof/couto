@@ -61,7 +61,12 @@ class TestPhone : PhoneSide {
 
     override fun now(): Instant = time
 
-    override fun keepAwake() = Closeable {}
+    var onAwake: () -> Unit = {}
+
+    override fun keepAwake(): Closeable {
+        onAwake()
+        return Closeable {}
+    }
 
     override suspend fun ring() = act("ring")
 

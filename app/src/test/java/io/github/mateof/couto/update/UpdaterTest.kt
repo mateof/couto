@@ -293,7 +293,6 @@ class UpdaterTest {
         server.answer(announcement(), Answer(200, "half", announcedBytes = 5000))
         automatic()
         assertEquals(UpdateProblem.NO_CONNECTION, record.failed?.problem)
-        assertEquals(emptyList<String>(), files())
 
         phone.now += Duration.ofMinutes(14)
         automatic()
@@ -328,6 +327,58 @@ class UpdaterTest {
 
         assertEquals("bytes=7-", server.received.last().headers["range"])
         assertEquals(listOf(apk()), phone.installs)
+    }
+
+    @Test
+    fun `a file already whole when the process ended is installed without downloading it again`() {
+        cutAfter(apk())
+        server.answer(announcement())
+
+        assertEquals(UpdateOutcome.Installing, byParent())
+
+        assertEquals(1, server.received.size)
+        assertEquals(listOf(apk()), phone.installs)
+    }
+
+    @Test
+    fun `a download cut by the network keeps what it has and asks only for the rest`() {
+        server.answer(announcement(), Answer(200, "couto|2", announcedBytes = apk().length))
+        assertEquals(UpdateOutcome.Failed(UpdateProblem.NO_CONNECTION), byParent())
+
+        server.answer(announcement(), rest(7, "000|key"))
+        assertEquals(UpdateOutcome.Installing, byParent())
+
+        assertEquals("bytes=7-", server.received.last().headers["range"])
+        assertEquals(listOf(apk()), phone.installs)
+    }
+
+    @Test
+    fun `a rescue cut by the network is tried every 15 minutes however many times it fails`() {
+        repeat(4) {
+            server.answer(announcement(), Answer(200, "couto|2", announcedBytes = apk().length))
+            runBlocking { updater.rescue() }
+            assertEquals(2 * (it + 1), server.received.size)
+            assertEquals(UpdateProblem.NO_CONNECTION, record.failed?.problem)
+            phone.now += Duration.ofMinutes(15)
+        }
+        publish()
+
+        runBlocking { updater.rescue() }
+
+        assertEquals(listOf(apk()), phone.installs)
+    }
+
+    @Test
+    fun `a rescue that Android rejects still waits longer each time`() {
+        publish()
+        runBlocking { updater.rescue() }
+        finish(PackageInstaller.STATUS_FAILURE_BLOCKED)
+        phone.now += Duration.ofMinutes(15)
+        server.answer(announcement())
+
+        runBlocking { updater.rescue() }
+
+        assertEquals(1, phone.installs.size)
     }
 
     @Test

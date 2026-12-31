@@ -41,6 +41,12 @@ fun LastCheck.isDue(now: Instant): Boolean =
 fun FailedUpdate.canRetry(now: Instant): Boolean =
     hasPassed(at, if (problem in passing) retryDelay(shortRetry, checkEvery, count) else retryDelay(longRetry, longestRetry, count), now)
 
+fun FailedUpdate.canRetry(trigger: UpdateTrigger, now: Instant): Boolean = when (trigger) {
+    UpdateTrigger.PARENT -> true
+    UpdateTrigger.RESCUE -> problem == UpdateProblem.NO_CONNECTION || canRetry(now)
+    UpdateTrigger.AUTOMATIC -> canRetry(now)
+}
+
 fun UpdateRecord.canUseMeteredNetwork(now: Instant): Boolean =
     unmeteredWaitSince != null && hasPassed(unmeteredWaitSince, longestUnmeteredWait, now)
 
