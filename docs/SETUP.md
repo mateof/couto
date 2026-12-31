@@ -91,6 +91,7 @@ Para cuando no aparece o lo han robado. Al activarlo en Trebello, el móvil mues
 - Si lo quitas con el PIN, apágalo también en Trebello. Para darlo por perdido otra vez, actívalo de nuevo.
 - El mensaje y el teléfono se borran del móvil al terminar. También al liberarlo o si Trebello lo desvincula.
 - Sin conexión no se entera hasta que la recupere. Una vez activado, sigue sin conexión y después de reiniciar.
+- El mensaje y el teléfono salen también en la pantalla de bloqueo de Android, donde pueden turnarse con otros avisos.
 - **Si tiene PIN o patrón de Android, tras reiniciarse no suena ni se ve hasta que alguien lo escriba.** También se puede apagar desde el menú de encendido.
 
 ## Desbloquear sin conexión

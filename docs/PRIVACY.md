@@ -32,6 +32,7 @@ Couto se conecta a GitHub para buscar sus propias versiones nuevas, sin enviar d
 - El identificador y el resultado de las últimas 500 órdenes recibidas de Trebello, para no repetirlas.
 - Las posiciones, durante 7 días: hora, latitud, longitud y precisión. Solo las del recorrido activado, las del modo perdido y las que se han pedido. Una posición pedida que no se haya podido enviar sigue el mismo plazo, y se borra en cuanto Trebello la recibe o la rechaza. Todas se borran al desvincular, al liberar el móvil o si Trebello lo desvincula.
 - En modo perdido, el mensaje y el teléfono de la familia, que ve quien tenga el móvil en la mano, y el volumen de la alarma que había antes. Se borran al terminar. Queda el identificador de los que se quitaron con el PIN o el código de recuperación, para que no vuelvan.
+- En modo perdido, Android guarda además el mensaje y el teléfono para su pantalla de bloqueo. Couto los quita en los mismos casos.
 - La hora de la última vez que se pidió la ubicación y la de la primera vez que se vio en el inicio, para enseñarla hasta 12 horas después de verla, y si Couto la ha encendido, para volver a apagarla.
 - Lo que falta por enviar a Trebello, hasta que haya conexión: como mucho 500 avisos, 50 peticiones y el uso de 30 días. También lo último que Trebello no aceptó, sin su contenido.
 - La última búsqueda de actualizaciones, la versión nueva que haya y por qué falló, si ha fallado. El fichero descargado se borra al instalarlo o si no es válido.

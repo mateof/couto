@@ -19,6 +19,7 @@ import io.github.mateof.couto.monitor.MonitorService
 import io.github.mateof.couto.monitor.WatchdogJob
 import io.github.mateof.couto.policy.BaseRestrictions
 import io.github.mateof.couto.policy.DeviceRelease
+import io.github.mateof.couto.policy.LockScreenMessage
 import io.github.mateof.couto.policy.ReleaseResult
 import io.github.mateof.couto.policy.ReleaseStep
 import io.github.mateof.couto.update.UpdateJob
@@ -124,6 +125,7 @@ class ParentControl(private val context: Context) {
             listOf(
                 ReleaseStep("alarm") { app.alarm.stop() },
                 ReleaseStep("location") { app.location.stop() },
+                ReleaseStep("lock_screen_message") { LockScreenMessage(context).show(null) },
                 ReleaseStep("screen_lock") { ScreenLock(context).deactivate() },
                 ReleaseStep("launcher") { app.roles.releaseLauncher() },
             ) + BaseRestrictions(context).releaseSteps() + listOf(

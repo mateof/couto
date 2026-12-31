@@ -26,6 +26,7 @@ import io.github.mateof.couto.lock.LimitActivity
 import io.github.mateof.couto.lock.ScreenLock
 import io.github.mateof.couto.lock.quietForEmergencies
 import io.github.mateof.couto.policy.AppliedChange
+import io.github.mateof.couto.policy.LockScreenMessage
 import io.github.mateof.couto.policy.PolicyApplier
 import io.github.mateof.couto.trebello.replyToPanel
 import java.time.Duration
@@ -58,6 +59,7 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
         PolicyApplier(app.suspender, screenLock, app.roles, app.suspendedApps, SystemClock::elapsedRealtime) {
             Log.e("CoutoPolicy", "Android rejected a change", it)
         }
+    private val lockScreenMessage = LockScreenMessage(context)
     private val currentCall = CurrentCall(context)
     private val lostModeWatch = LostModeWatch(screenLock::show, app.alarm::lostMode) { app.alarm.quietFor(quietForEmergencies) }
     private val warningNotifier = WarningNotifier(context, catalog)
@@ -134,6 +136,7 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
         val isScreenLocked = decision.screenLock != null && canLockScreen && change.isScreenLockApplied
         val replied = reply(state, decision, lockError(decision, canLockScreen, change), now)
         current.value = DeviceSnapshot(now, decision, measured.usage, measured.hasAccess, replied, isScreenLocked)
+        attempt { lockScreenMessage.show(state.lostMode) }
         attempt { showLostMode(decision, isScreenLocked) }
         attempt { lostModeWatch.checkEmergencies(isCallVisible(measured.visible, catalog.dialers, catalog.emergencyDialers, isInCall = false)) }
         attempt { showLimit(measured, change, decision) }
