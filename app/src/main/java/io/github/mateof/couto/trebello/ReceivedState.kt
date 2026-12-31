@@ -6,9 +6,11 @@ import io.github.mateof.couto.data.RULES_LOST_LOCK_ID
 import io.github.mateof.couto.data.RequestStatus
 import io.github.mateof.couto.data.TimeRequest
 import io.github.mateof.couto.engine.LockOrder
+import io.github.mateof.couto.engine.LostMode
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.TimeGrant
 import io.github.mateof.couto.engine.Tracking
+import io.github.mateof.couto.engine.usualTrackInterval
 import java.time.Duration
 import java.time.Instant
 import org.json.JSONArray
@@ -19,7 +21,9 @@ private const val RULES = "reglas"
 private val validSeconds = 60L..86_400L
 private val laterOrders = setOf("desinstalar", "actualizar")
 private val trackSeconds = 30L..3_600L
-private const val USUAL_TRACK_SECONDS = 60L
+private const val LONGEST_MESSAGE = 200
+private const val LONGEST_PHONE = 20
+private val phoneNumber = Regex("[0-9+() -]*[0-9][0-9+() -]*")
 private val requestLifetime = Duration.ofDays(2)
 private val requestMinutes = 1L..1440L
 private val answers = mapOf(
@@ -61,10 +65,13 @@ data class ReceivedOrders(val orders: List<ReceivedOrder>, val isComplete: Boole
 
 data class ReceivedTracking(val tracking: Tracking?)
 
+data class ReceivedLostMode(val lostMode: LostMode?)
+
 data class ReceivedState(
     val rules: ReceivedRules?,
     val order: PanelOrder?,
     val tracking: ReceivedTracking?,
+    val lostMode: ReceivedLostMode?,
     val requests: ReceivedRequests?,
     val phoneOrders: ReceivedOrders,
     val problems: List<String>,
@@ -76,7 +83,11 @@ fun readState(body: JSONObject, deviceId: String): ReceivedState? {
 }
 
 fun LocalState.receiving(received: ReceivedState, now: Instant, unsentRequests: Set<Instant>): LocalState =
-    withRules(received.rules).withOrder(received.order, now).withTracking(received.tracking).withRequests(received.requests, now, unsentRequests)
+    withRules(received.rules)
+        .withOrder(received.order, now)
+        .withTracking(received.tracking)
+        .withLostMode(received.lostMode)
+        .withRequests(received.requests, now, unsentRequests)
 
 private fun LocalState.withRules(received: ReceivedRules?): LocalState {
     if (received == null) return this
@@ -100,6 +111,9 @@ private fun LocalState.withOrder(order: PanelOrder?, now: Instant): LocalState {
 
 private fun LocalState.withTracking(received: ReceivedTracking?): LocalState =
     if (received == null) this else copy(tracking = received.tracking)
+
+private fun LocalState.withLostMode(received: ReceivedLostMode?): LocalState =
+    if (received == null) this else copy(lostMode = received.lostMode?.takeUnless { it.id in openedLostModes })
 
 private fun LocalState.withRequests(received: ReceivedRequests?, now: Instant, unsent: Set<Instant>): LocalState {
     if (received == null) return this
@@ -134,9 +148,10 @@ private class StateReader(
         if (device == null) problems += DEVICES
         val order = device?.let(::readOrder)
         val tracking = device?.let(::readTracking)
+        val lostMode = device?.let(::readLostMode)
         val requests = readRequests()
         val phoneOrders = readPhoneOrders()
-        return ReceivedState(rules, order, tracking, requests, phoneOrders, problems.distinct())
+        return ReceivedState(rules, order, tracking, lostMode, requests, phoneOrders, problems.distinct())
     }
 
     private fun readRules(): ReceivedRules? {
@@ -169,8 +184,22 @@ private class StateReader(
         val asked = item.section("data").sectionOrNull("seguimiento") ?: return@understand ReceivedTracking(null)
         val isActive = asked.opt("activo") as? Boolean ?: throw Misunderstood("activo")
         if (!isActive) return@understand ReceivedTracking(null)
-        ReceivedTracking(Tracking(asked.text("id"), Duration.ofSeconds(asked.wholeOrNull("cada", trackSeconds) ?: USUAL_TRACK_SECONDS)))
+        ReceivedTracking(Tracking(asked.text("id"), asked.wholeOrNull("cada", trackSeconds)?.let(Duration::ofSeconds) ?: usualTrackInterval))
     }
+
+    private fun readLostMode(device: JSONObject): ReceivedLostMode? = understand(DEVICES, device) { item ->
+        val asked = item.section("data").sectionOrNull("perdido") ?: return@understand ReceivedLostMode(null)
+        val isActive = asked.opt("activo") as? Boolean ?: throw Misunderstood("activo")
+        if (!isActive) return@understand ReceivedLostMode(null)
+        val id = asked.text("id")
+        ReceivedLostMode(LostMode(id, understand(DEVICES, device) { asked.message() }, understand(DEVICES, device) { asked.phone() }))
+    }
+
+    private fun JSONObject.message(): String? =
+        textOrNull("mensaje")?.also { if (it.length > LONGEST_MESSAGE) throw Misunderstood("mensaje") }
+
+    private fun JSONObject.phone(): String? =
+        textOrNull("telefono")?.also { if (it.length > LONGEST_PHONE || !phoneNumber.matches(it)) throw Misunderstood("telefono") }
 
     private fun readRequests(): ReceivedRequests? {
         val items = items(REQUESTS) ?: return null.also { problems += REQUESTS }

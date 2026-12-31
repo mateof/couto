@@ -6,6 +6,10 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import io.github.mateof.couto.admin.DeviceOwner
+import io.github.mateof.couto.alarm.Alarm
+import io.github.mateof.couto.alarm.AlarmSpeaker
+import io.github.mateof.couto.alarm.PhoneWaker
+import io.github.mateof.couto.alarm.SystemSpeaker
 import io.github.mateof.couto.apps.AppCatalog
 import io.github.mateof.couto.data.NoticeLog
 import io.github.mateof.couto.data.NoticeType
@@ -22,6 +26,7 @@ import io.github.mateof.couto.location.LocationService
 import io.github.mateof.couto.location.LocationSharing
 import io.github.mateof.couto.location.LocationSource
 import io.github.mateof.couto.location.TrackLog
+import io.github.mateof.couto.lock.CurrentCall
 import io.github.mateof.couto.lock.ScreenLock
 import io.github.mateof.couto.monitor.CrashGuard
 import io.github.mateof.couto.monitor.DeviceMonitor
@@ -82,6 +87,13 @@ open class CoutoApp : Application() {
     val unlockCodes by lazy { UnlockCodes(pinVault, SystemClock::elapsedRealtime) }
     val monitor by lazy { DeviceMonitor(this, crashGuard) }
 
+    private val phoneWaker by lazy { PhoneWaker(this) { alarm.check() } }
+    val alarm: Alarm by lazy {
+        Alarm(store, createSpeaker(), CurrentCall(this)::isActive, SystemClock::elapsedRealtime, phoneWaker::wakeIn) {
+            Log.e("CoutoAlarm", "The alarm could not sound", it)
+        }
+    }
+
     val positions by lazy { LocationSource(this, time) }
     val location by lazy {
         val notifier = LocationNotifier(this)
@@ -123,6 +135,7 @@ open class CoutoApp : Application() {
         crashGuard.install()
         if (releaseReport.wasInterrupted) recoverInterruptedRelease()
         scope.launch { trebello.run() }
+        scope.launch { alarm.run() }
     }
 
     fun forgetEverything() {
@@ -143,6 +156,8 @@ open class CoutoApp : Application() {
     }
 
     protected open fun createSuspender(): AppSuspender = PackageSuspender(this)
+
+    protected open fun createSpeaker(): AlarmSpeaker = SystemSpeaker(this)
 
     private fun bootTime() = BootTime(
         bootCount = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT),

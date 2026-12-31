@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="visible_location">Where this tablet is, only while your family asks for it, follows its route or marks it as lost. Couto always tells you</string>
+    <string name="tracking_text">Your family can see where this tablet goes until they turn it off.</string>
+    <string name="locating_text">Your family has asked where this tablet is.</string>
+    <string name="asked_location_title">Your family has asked where this tablet is</string>
+    <string name="asked_location_line">Your family has asked where this tablet is: %1$s</string>
+    <string name="lock_title">This tablet is paused</string>
+    <string name="lost_title">This tablet is lost</string>
+    <string name="lock_rules_lost">Couto could not read its rules. An adult has to unlock the tablet with the PIN and create them again.</string>
+</resources>

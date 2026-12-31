@@ -134,7 +134,7 @@ private fun tomorrowText(limit: Duration?): String =
     if (limit == null) stringResource(R.string.tomorrow_no_limit) else stringResource(R.string.tomorrow_limit, durationText(limit))
 
 @Composable
-private fun Notice(
+internal fun Notice(
     @DrawableRes icon: Int,
     title: String,
     text: String,
@@ -211,7 +211,7 @@ private fun lockText(reason: ScreenLockReason?, hasAllowedApps: Boolean): String
     )
     is ScreenLockReason.ByOrder ->
         if (reason.order.id == RULES_LOST_LOCK_ID) stringResource(R.string.lock_rules_lost) else reason.order.until?.let { stringResource(R.string.lock_until, timeText(it)) } ?: stringResource(R.string.lock_text)
-    null -> stringResource(R.string.lock_text)
+    is ScreenLockReason.ByLostMode, null -> stringResource(R.string.lock_text)
 }
 
 @Composable

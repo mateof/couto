@@ -277,7 +277,7 @@ class OrdersTest {
         waitUntil { outbox.waiting.any { it.collection == ORDERS && "resultado" in it.data } }
 
         elapsed += 60 * MINUTE
-        server.answer(Answer(401, """{"error":"device_revoked"}"""))
+        server.answerState = { Answer(401, """{"error":"device_revoked"}""") }
         sync()
 
         assertTrue(checkNotNull(trebello.link.value).isRevoked)
@@ -747,6 +747,26 @@ class OrdersTest {
         Thread.sleep(300)
         assertTrue(checkNotNull(trebello.link.value).isRevoked)
         assertEquals(listOf("ring"), phone.actions)
+    }
+
+    @Test
+    fun `an order that was not sent before being revoked fails after linking the same phone again`() {
+        server.answerBatch = { Answer(503, "down") }
+        receive(order("sonar"))
+        waitUntil { statuses().isNotEmpty() }
+        elapsed += 5 * MINUTE
+        server.answer(Answer(401, """{"error":"device_revoked"}"""))
+        sync()
+        assertTrue(checkNotNull(trebello.link.value).isRevoked)
+        server.batches.clear()
+        server.answerBatch = ::savePanel
+
+        server.answer(Answer(201, """{"token":"tbd_app.other","device":{"id":"d1"},"app":{"name":"Couto"},"lanUrl":null,"serverTime":$SERVER_TIME}"""))
+        assertEquals(PairResult.LINKED, runBlocking { trebello.pair(server.address, "ABCDEFGHJK") })
+
+        waitFor("fallida")
+        assertEquals("interrumpida", answers().single().getString("error"))
+        assertEquals(emptyList<String>(), phone.actions)
     }
 
     @Test

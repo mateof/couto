@@ -10,6 +10,7 @@ import io.github.mateof.couto.engine.AppAccess
 import io.github.mateof.couto.engine.DailyLimit
 import io.github.mateof.couto.engine.ExtraTime
 import io.github.mateof.couto.engine.LockOrder
+import io.github.mateof.couto.engine.LostMode
 import io.github.mateof.couto.engine.NewApps
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.Schedule
@@ -108,6 +109,76 @@ class ReceivedStateTest {
             assertEquals(asked, following.tracking, after.tracking)
             assertEquals(asked, "lock", after.lock?.id)
         }
+    }
+
+    private fun lost(asked: String): JSONObject = body(order = order("lock")).apply {
+        getJSONObject("collections").getJSONArray("dispositivos").getJSONObject(0).getJSONObject("data").put("perdido", JSONTokener(asked).nextValue())
+    }
+
+    private fun LocalState.afterLost(asked: String) = receiving(read(lost(asked)), now, emptySet())
+
+    @Test
+    fun `a lost phone keeps the message and the phone of the contract until the panel ends it`() {
+        val message = "m".repeat(200)
+
+        val lost = before.afterLost("""{"activo":true,"id":"3c9","desde":1,"mensaje":"$message","telefono":"+34 (600) 000-000"}""")
+
+        assertEquals(LostMode("3c9", message, "+34 (600) 000-000"), lost.lostMode)
+        assertEquals(LostMode("3c9"), before.afterLost("""{"activo":true,"id":"3c9","mensaje":"","telefono":null}""").lostMode)
+        assertNull(lost.afterLost("""{"activo":false,"id":"3c9"}""").lostMode)
+        assertNull(lost.afterLost("null").lostMode)
+    }
+
+    @Test
+    fun `a lost mode opened with the PIN does not come back and a new one does`() {
+        val asked = { id: String -> """{"activo":true,"id":"$id"}""" }
+        val opened = before.afterLost(asked("one")).openingLostMode("one")
+
+        assertNull(opened.lostMode)
+        assertNull(opened.afterLost(asked("one")).lostMode)
+        val second = opened.afterLost(asked("two"))
+        assertEquals("two", second.lostMode?.id)
+        assertEquals("two", second.openingLostMode("one").lostMode?.id)
+        assertNull(second.openingLostMode("two").afterLost(asked("one")).lostMode)
+    }
+
+    @Test
+    fun `a lost mode that cannot be understood is told without its content and keeps the one there was`() {
+        val lost = before.copy(lostMode = LostMode("old", "Hello", "600"))
+        val wrong = mapOf(
+            """{"activo":"yes","id":"2"}""" to "activo",
+            """{"activo":true}""" to "id",
+            "[]" to "perdido",
+        )
+
+        wrong.forEach { (asked, field) ->
+            val received = read(lost(asked))
+
+            assertEquals(asked, listOf("dispositivos/d1: $field"), received.problems)
+            assertEquals(asked, lost.lostMode, lost.receiving(received, now, emptySet()).lostMode)
+            assertEquals(asked, "lock", lost.receiving(received, now, emptySet()).lock?.id)
+        }
+    }
+
+    @Test
+    fun `a lost mode with a message or a phone that cannot be used starts without it and tells it without its content`() {
+        val lost = before.copy(lostMode = LostMode("old", "Hello", "600"))
+        val phones = listOf("*#06#", "600,1", "600;1", "600*1", "600#", "tel:600", "٦٠٠", "()", "600\\n1", "6".repeat(21)).map { "\"$it\"" } + "600"
+        val messages = listOf("\"${"m".repeat(201)}\"", "7")
+
+        phones.forEach { phone ->
+            val received = read(lost("""{"activo":true,"id":"2","mensaje":"Call us","telefono":$phone}"""))
+            assertEquals(phone, listOf("dispositivos/d1: telefono"), received.problems)
+            assertEquals(phone, LostMode("2", "Call us"), lost.receiving(received, now, emptySet()).lostMode)
+        }
+        messages.forEach { message ->
+            val received = read(lost("""{"activo":true,"id":"2","mensaje":$message,"telefono":"600"}"""))
+            assertEquals(message, listOf("dispositivos/d1: mensaje"), received.problems)
+            assertEquals(message, LostMode("2", phone = "600"), lost.receiving(received, now, emptySet()).lostMode)
+        }
+        val both = read(lost("""{"activo":true,"id":"2","mensaje":7,"telefono":7}"""))
+        assertEquals(listOf("dispositivos/d1: mensaje", "dispositivos/d1: telefono"), both.problems)
+        assertEquals(LostMode("2"), both.lostMode?.lostMode)
     }
 
     @Test

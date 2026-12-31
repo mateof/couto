@@ -9,6 +9,7 @@ import io.github.mateof.couto.data.ReleaseStatus
 import io.github.mateof.couto.data.valueOrNull
 import io.github.mateof.couto.engine.AppInventory
 import io.github.mateof.couto.engine.InForce
+import io.github.mateof.couto.engine.LiftedReason
 import io.github.mateof.couto.engine.LockOrder
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.UnlockChoice
@@ -75,6 +76,12 @@ class ParentControl(private val context: Context) {
         app.monitor.evaluateSoon()
     }
 
+    fun endLostMode(id: String) {
+        app.store.update { it.openingLostMode(id) }
+        app.notices.addOpening(Opening(LiftedReason.LOST_MODE, UnlockChoice.UntilLockedAgain), isWithCode = false)
+        app.monitor.evaluateSoon()
+    }
+
     fun resumeRules() {
         app.store.update { it.copy(unlock = it.unlock.endedByAdmin()) }
         app.monitor.evaluateSoon()
@@ -113,6 +120,7 @@ class ParentControl(private val context: Context) {
         suspendedByCouto = { app.suspendedApps.read().valueOrNull().orEmpty() },
         steps = {
             listOf(
+                ReleaseStep("alarm") { app.alarm.stop() },
                 ReleaseStep("location") { app.location.stop() },
                 ReleaseStep("screen_lock") { ScreenLock(context).deactivate() },
                 ReleaseStep("launcher") { app.roles.releaseLauncher() },

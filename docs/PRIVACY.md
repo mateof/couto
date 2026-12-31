@@ -9,12 +9,13 @@ Sin vincular, Couto no se conecta a ningún sitio. Si un adulto lo vincula con T
 | Administrador del dispositivo | Impedir la desinstalación y aplicar los límites |
 | Acceso al uso | Saber qué aplicación está abierta y cuánto tiempo, para los límites diarios. No ve lo que se hace dentro |
 | Ver las aplicaciones instaladas | Aplicar las reglas, detectar las nuevas y reconocer las que nunca se bloquean |
-| Estado del teléfono | Saber si hay una llamada en curso, para poder volver a ella desde el bloqueo. No lee el número ni el historial. Couto se lo concede a sí mismo |
+| Estado del teléfono | Saber si hay una llamada en curso, para poder volver a ella desde el bloqueo y callar la alarma del modo perdido o la de «Hacer sonar». No lee el número ni el historial. Couto se lo concede a sí mismo |
+| Llamar por teléfono | En modo perdido, llamar al teléfono de la familia cuando alguien toca el botón. Couto no llama por su cuenta. Se lo concede a sí mismo |
 | Notificaciones | Mostrar que Couto está activo y avisar del tiempo que queda. Couto se lo concede a sí mismo al preparar el móvil |
 | Ocultar ventanas flotantes | Que ninguna aplicación tape las pantallas de Couto ni capture el PIN |
 | Internet y estado de la red | Hablar con el Trebello vinculado y volver a intentarlo al recuperar la conexión |
-| Mantener el móvil despierto | Terminar un envío o una orden con la pantalla apagada, como mucho 1 minuto cada vez, y anotar cada posición del recorrido, como mucho 10 segundos |
-| Ubicación, también en segundo plano | Decir dónde está el móvil cuando alguien lo pide en Trebello y seguir el recorrido mientras esté activado. Couto se lo concede a sí mismo la primera vez que hace falta, no antes, y Android avisa. Usa el GPS y la red del sistema, sin servicios de Google propios |
+| Mantener el móvil despierto | Terminar un envío o una orden con la pantalla apagada, como mucho 1 minuto cada vez, anotar cada posición del recorrido, como mucho 10 segundos, y volver a sonar en modo perdido cuando acaba un silencio. En Android 12 y 13 esto último usa el permiso de alarmas exactas |
+| Ubicación, también en segundo plano | Decir dónde está el móvil cuando alguien lo pide en Trebello y seguir el recorrido mientras esté activado o el móvil esté en modo perdido. Couto se lo concede a sí mismo la primera vez que hace falta, no antes, y Android avisa. Usa el GPS y la red del sistema, sin servicios de Google propios |
 | Cámara | Leer el código QR al vincular. Se pide al tocar «Escanear el código». La imagen se analiza en el móvil, sin guardarla ni enviarla. Se puede escribir el código en su lugar |
 | Funcionar sin límite de batería | Que Android no detenga Couto. Se pide en el asistente y se puede rechazar |
 | Servicio en primer plano y arranque | Seguir activo después de reiniciar |
@@ -29,7 +30,8 @@ Sin vincular, Couto no se conecta a ningún sitio. Si un adulto lo vincula con T
 - Si está vinculado: la dirección de Trebello, el nombre de su app, el identificador del móvil en ella, la clave de acceso y la clave de los códigos de un solo uso. Las dos claves van cifradas con el almacén de claves de Android.
 - El tiempo extra aprobado en Trebello, el último bloqueo recibido y las peticiones de tiempo de los dos últimos días.
 - El identificador y el resultado de las últimas 500 órdenes recibidas de Trebello, para no repetirlas.
-- Las posiciones, durante 7 días: hora, latitud, longitud y precisión. Solo las del recorrido activado y las que se han pedido. Una posición pedida que no se haya podido enviar sigue el mismo plazo, y se borra en cuanto Trebello la recibe o la rechaza. Todas se borran al desvincular, al liberar el móvil o si Trebello lo desvincula.
+- Las posiciones, durante 7 días: hora, latitud, longitud y precisión. Solo las del recorrido activado, las del modo perdido y las que se han pedido. Una posición pedida que no se haya podido enviar sigue el mismo plazo, y se borra en cuanto Trebello la recibe o la rechaza. Todas se borran al desvincular, al liberar el móvil o si Trebello lo desvincula.
+- En modo perdido, el mensaje y el teléfono de la familia, que ve quien tenga el móvil en la mano, y el volumen de la alarma que había antes. Se borran al terminar. Queda el identificador de los que se quitaron con el PIN o el código de recuperación, para que no vuelvan.
 - La hora de la última vez que se pidió la ubicación y la de la primera vez que se vio en el inicio, para enseñarla hasta 12 horas después de verla, y si Couto la ha encendido, para volver a apagarla.
 - Lo que falta por enviar a Trebello, hasta que haya conexión: como mucho 500 avisos, 50 peticiones y el uso de 30 días. También lo último que Trebello no aceptó, sin su contenido.
 - El PIN y el código de recuperación, solo como resumen criptográfico (PBKDF2). No se pueden leer.
@@ -44,15 +46,15 @@ Solo si el móvil está vinculado, y solo a la dirección que se escribió o esc
 |---|---|---|
 | Al vincular | El código, la marca, el modelo y la versión de Couto | La clave de acceso |
 | Siempre que haya red | La clave de acceso, en una conexión que se queda abierta | Señales sin datos: hay cambios, o el móvil se ha desvinculado |
-| Cuando hay cambios, y al encender la pantalla o recuperar la red. Si no, cada 5 minutos con la pantalla encendida y cada 15 apagada. Sin la conexión abierta, cada minuto encendida y cada 5 a 9 apagada | La clave de acceso | Límites, horarios, bloqueo, tiempo extra aprobado, órdenes y la hora |
+| Cuando hay cambios, y al encender la pantalla o recuperar la red. Si no, cada 5 minutos con la pantalla encendida y cada 15 apagada. Sin la conexión abierta, cada minuto encendida y cada 5 a 9 apagada | La clave de acceso | Límites, horarios, bloqueo, modo perdido con su mensaje y su teléfono, tiempo extra aprobado, órdenes y la hora |
 | Al recibir una orden y al terminarla | Si se ha recibido, si se ha hecho o por qué no, y la hora | Nada |
 | Una vez, después de vincular | La clave de los códigos de un solo uso, creada en el móvil | Nada |
-| Al cambiar un bloqueo, un permiso o un límite. Si no cambia nada, cada 5 minutos con la pantalla encendida y cada 15 apagada, o algo más tarde si el móvil duerme | El estado: hora, batería, tipo de conexión (wifi o datos, sin el nombre de la red), modelo, versiones de Android y de Couto, zona horaria, permisos de Couto, bloqueo o desbloqueo activo, tiempo usado y extra, reglas aplicadas y problemas de Couto | Nada |
+| Al cambiar un bloqueo, un permiso o un límite. Si no cambia nada, cada 5 minutos con la pantalla encendida y cada 15 apagada, o algo más tarde si el móvil duerme | El estado: hora, batería, tipo de conexión (wifi o datos, sin el nombre de la red), modelo, versiones de Android y de Couto, zona horaria, permisos de Couto, bloqueo, desbloqueo o modo perdido activo, tiempo usado y extra, reglas aplicadas y problemas de Couto | Nada |
 | Con la misma frecuencia, y al acabar el día | Los segundos de uso de cada aplicación en el día y el total. No las horas a las que se usó | Nada |
 | Al vincular y cuando cambia | Las aplicaciones instaladas: nombre, identificador, fecha de instalación y si es del sistema, imprescindible o está sin revisar | Nada |
-| Cuando ocurre | Los avisos: intentos de PIN fallidos, aplicación nueva, desbloqueo con PIN o código, uso del código de recuperación, falta del acceso al uso, cambio de hora, fallos repetidos y reglas o aplicaciones que no se han podido aplicar | Nada |
+| Cuando ocurre | Los avisos: intentos de PIN fallidos, aplicación nueva, desbloqueo o salida del modo perdido con PIN o código, uso del código de recuperación, falta del acceso al uso, cambio de hora, fallos repetidos y reglas o aplicaciones que no se han podido aplicar | Nada |
 | Cuando alguien pide en Trebello dónde está el móvil | La hora, la latitud, la longitud, la precisión y si es reciente. Si no se obtiene una posición nueva en 20 segundos, la última que conozca el móvil, con su hora | La orden |
-| Mientras el recorrido esté activado en Trebello | Las posiciones de cada hora, como mucho una vez por minuto. Un punto cada minuto, o lo que se elija entre 30 segundos y 1 hora, si el móvil se ha movido más de 25 metros. Quieto, uno cada 15 minutos | Si el recorrido está activado y cada cuánto |
+| Mientras el recorrido o el modo perdido estén activados en Trebello | Las posiciones de cada hora, como mucho una vez por minuto. Un punto cada minuto, o lo que se elija entre 30 segundos y 1 hora (en modo perdido, 1 minuto como mucho), si el móvil se ha movido más de 25 metros. Quieto, uno cada 15 minutos | Si el recorrido está activado y cada cuánto |
 | Cuando quien usa el móvil pide más tiempo | La aplicación, si es para una sola, los minutos y la hora | La respuesta |
 | Al desvincular desde el móvil | La clave de acceso, para anularla | Nada |
 

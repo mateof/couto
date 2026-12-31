@@ -45,10 +45,12 @@ data class Notice(
     val opening: Opening? = null,
 )
 
+fun List<Notice>.lastUnlock(): Notice? = lastOrNull { it.opening != null && it.opening.reason != LiftedReason.LOST_MODE }
+
 class NoticeLog(storage: Storage, private val onAdded: (Notice) -> Unit = {}, private val now: () -> Instant) {
     private val file = storage.overwrittenFile(
         name = "notices.json",
-        format = Format(List<Notice>::toJson, JSONObject::toNotices, migrations = listOf(::withoutCodes)),
+        format = Format(List<Notice>::toJson, JSONObject::toNotices, migrations = listOf(::withoutCodes, ::withoutLostMode)),
         slotBytes = 128 * 1024,
     )
     private val current = MutableStateFlow(file.read().valueOrNull().orEmpty())
@@ -84,6 +86,8 @@ class NoticeLog(storage: Storage, private val onAdded: (Notice) -> Unit = {}, pr
 }
 
 private fun withoutCodes(notices: JSONObject): JSONObject = notices
+
+private fun withoutLostMode(notices: JSONObject): JSONObject = notices
 
 private fun List<Notice>.toJson() = JSONObject().put(
     "notices",
@@ -135,6 +139,7 @@ private val reasonKeys = mapOf(
     LiftedReason.USAGE_ACCESS to "permiso_uso",
     LiftedReason.TOTAL_LIMIT to "limite_total",
     LiftedReason.APP_LIMIT to "limite_app",
+    LiftedReason.LOST_MODE to "perdido",
 )
 
 private fun Opening.toJson() = JSONObject()

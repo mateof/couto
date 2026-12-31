@@ -67,6 +67,7 @@ class DebugCommandService : Service() {
             "unlock" -> control.open(UnlockChoice.UntilLockedAgain, couto.monitor.snapshot.value!!.decision.inForce)
             "release" -> control.release()
             "refuse-resume" -> (application as DebugCoutoApp).refusedApp = app
+            "break-speaker" -> (application as DebugCoutoApp).isSpeakerBroken = intent.getBooleanExtra("isBroken", true)
             "release-status" -> couto.releaseReport.status.value
             "abandon" -> abandon()
             "crash" -> handler.post { error("Crash requested over adb") }

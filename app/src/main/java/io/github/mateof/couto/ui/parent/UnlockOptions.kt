@@ -13,6 +13,7 @@ import io.github.mateof.couto.R
 import io.github.mateof.couto.control.ParentControl
 import io.github.mateof.couto.couto
 import io.github.mateof.couto.engine.InForce
+import io.github.mateof.couto.engine.LostMode
 import io.github.mateof.couto.engine.UnlockChoice
 import io.github.mateof.couto.ui.Page
 import io.github.mateof.couto.ui.SecondaryButton
@@ -40,6 +41,15 @@ fun AdminUnlockFlow(inForce: InForce, onClose: () -> Unit) {
             onClose()
         }
         AdminStep.OPTIONS -> UnlockOptions(inForce, onClose, onClose)
+    }
+}
+
+@Composable
+fun LostModeExit(lostMode: LostMode, onType: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    PinGate(onClose, onType = onType) {
+        ParentControl(context).endLostMode(lostMode.id)
+        onClose()
     }
 }
 

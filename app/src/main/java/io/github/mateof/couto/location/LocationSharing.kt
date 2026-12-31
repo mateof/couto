@@ -58,7 +58,7 @@ class LocationSharing(
         }
 
     val appliedTracking: String?
-        get() = recorded?.takeIf { it == current.value.tracking && isReady }?.id
+        get() = recorded?.takeIf { it == current.value.tracking && isReady && it.id != store.state.value.lostMode?.id }?.id
 
     private val isReady: Boolean
         get() = switch.isGranted && switch.isOn

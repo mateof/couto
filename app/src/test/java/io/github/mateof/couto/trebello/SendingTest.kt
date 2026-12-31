@@ -8,6 +8,7 @@ import io.github.mateof.couto.data.RequestStatus
 import io.github.mateof.couto.data.StateStore
 import io.github.mateof.couto.data.TestStorage
 import io.github.mateof.couto.engine.LockOrder
+import io.github.mateof.couto.engine.LostMode
 import io.github.mateof.couto.engine.Position
 import io.github.mateof.couto.engine.Tracking
 import java.io.File
@@ -520,6 +521,71 @@ class SendingTest {
         assertEquals(Tracking("8", Duration.ofSeconds(30)), trebello.trackingInEffect())
         sync(tracked("null"), minutes = 10)
         assertNull(trebello.trackingInEffect())
+    }
+
+    private fun lost(tracking: String = "null") = Answer(
+        200,
+        """{"serverTime":$SERVER_TIME,"truncated":[],"collections":{"dispositivos":[{"id":"d1","version":1,"data":{"seguimiento":$tracking,"perdido":{"activo":true,"id":"3c9","mensaje":"Call us","telefono":"600 000 000"}}}],"reglas":[],"solicitudes":[]}}""",
+    )
+
+    @Test
+    fun `a lost phone is followed as often as usual or more and goes back to what it did when it is found`() {
+        pair()
+        sync(lost(), minutes = 10)
+        open()
+        assertEquals("3c9", store.state.value.lostMode?.id)
+        assertEquals(Tracking("3c9", Duration.ofMinutes(1)), trebello.trackingInEffect())
+        trebello.moved(Position(Instant.ofEpochMilli(SERVER_TIME), 40.0, -4.5, 9), Tracking("3c9", Duration.ofMinutes(1)))
+        assertEquals(1, trackFiles().size)
+
+        sync(lost("""{"activo":true,"id":"8","cada":3600}"""), minutes = 10)
+        assertEquals(Tracking("8", Duration.ofMinutes(1)), trebello.trackingInEffect())
+        sync(lost("""{"activo":true,"id":"8","cada":30}"""), minutes = 10)
+        assertEquals(Tracking("8", Duration.ofSeconds(30)), trebello.trackingInEffect())
+        sync(tracked("""{"activo":true,"id":"8","cada":3600}"""), minutes = 10)
+        assertEquals(Tracking("8", Duration.ofHours(1)), trebello.trackingInEffect())
+        sync(tracked("null"), minutes = 10)
+        assertNull(trebello.trackingInEffect())
+    }
+
+    @Test
+    fun `unlinking or being revoked ends the lost mode and deletes its message and the phone but not the lock`() {
+        val ends = listOf<() -> Unit>(
+            { trebello.forget() },
+            { sync(Answer(401, """{"error":"device_revoked"}"""), minutes = 10) },
+            {
+                server.answerBatch = { Answer(401, """{"error":"device_revoked"}""") }
+                sync(minutes = 10)
+            },
+        )
+        ends.forEachIndexed { way, end ->
+            server.answerBatch = answerEach { null }
+            pair()
+            sync(lost(), minutes = 10)
+            store.update { it.copy(lock = LockOrder("order"), openedLostModes = setOf("older")) }
+            assertTrue("way $way", "Call us" in savedText() && "600 000 000" in savedText())
+            assertTrue("way $way", server.batches.none { "Call us" in it.body || "600 000 000" in it.body })
+            val before = phone.changes
+
+            end()
+
+            assertNull("way $way", store.state.value.lostMode)
+            assertFalse("way $way", "Call us" in savedText() || "600 000 000" in savedText())
+            assertEquals("way $way", LockOrder("order") to setOf("older"), store.state.value.let { it.lock to it.openedLostModes })
+            assertTrue("way $way", phone.changes > before)
+            assertNull("way $way", trebello.trackingInEffect())
+        }
+    }
+
+    @Test
+    fun `a lost mode that was still saved after being revoked is forgotten at the next check`() {
+        pair()
+        links.revoke(checkNotNull(links.link.value))
+        store.update { it.copy(lostMode = LostMode("3c9", "Call us")) }
+
+        trebello.trackingInEffect()
+
+        assertNull(store.state.value.lostMode)
     }
 
     @Test

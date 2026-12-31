@@ -8,6 +8,7 @@ import io.github.mateof.couto.engine.ExtraTime
 import io.github.mateof.couto.engine.LiftedLimits
 import io.github.mateof.couto.engine.LiftedWindow
 import io.github.mateof.couto.engine.LockOrder
+import io.github.mateof.couto.engine.LostMode
 import io.github.mateof.couto.engine.NewApps
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.Schedule
@@ -40,6 +41,9 @@ fun LocalState.toJson() = JSONObject()
     .put("locatedAt", locatedAt?.toEpochMilli())
     .put("locatedSeenAt", locatedSeenAt?.toEpochMilli())
     .put("isLocationBorrowed", isLocationBorrowed)
+    .put("lostMode", lostMode?.toJson())
+    .put("openedLostModes", openedLostModes.toJsonStrings())
+    .put("alarmVolumeBefore", alarmVolumeBefore)
 
 fun JSONObject.toLocalState() = LocalState(
     isSetUp = getBoolean("isSetUp"),
@@ -59,6 +63,9 @@ fun JSONObject.toLocalState() = LocalState(
     locatedAt = getOrNull("locatedAt", JSONObject::instant),
     locatedSeenAt = getOrNull("locatedSeenAt", JSONObject::instant),
     isLocationBorrowed = getOr("isLocationBorrowed", false, JSONObject::getBoolean),
+    lostMode = getOrNull("lostMode", JSONObject::getJSONObject)?.toLostMode(),
+    openedLostModes = strings("openedLostModes"),
+    alarmVolumeBefore = getOrNull("alarmVolumeBefore", JSONObject::getInt),
 )
 
 private fun RuleSet.toJson() = JSONObject()
@@ -110,6 +117,11 @@ private fun LockOrder.toJson() = JSONObject().put("id", id).put("until", until?.
 
 private fun JSONObject.toLockOrder() =
     LockOrder(getString("id"), getOrNull("until", JSONObject::instant))
+
+private fun LostMode.toJson() = JSONObject().put("id", id).put("message", message).put("phone", phone)
+
+private fun JSONObject.toLostMode() =
+    LostMode(getString("id"), getOrNull("message", JSONObject::getString), getOrNull("phone", JSONObject::getString))
 
 private fun PanelOrder.toJson() = JSONObject()
     .put("id", id)

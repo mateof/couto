@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="visible_location">Dónde está esta tablet, solo cuando tu familia lo pide, sigue su recorrido o la da por perdida. Couto siempre te avisa</string>
+    <string name="tracking_text">Tu familia ve por dónde va esta tablet hasta que lo desactive.</string>
+    <string name="locating_text">Tu familia ha preguntado dónde está esta tablet.</string>
+    <string name="asked_location_title">Tu familia ha preguntado dónde está esta tablet</string>
+    <string name="asked_location_line">Tu familia ha preguntado dónde está esta tablet: %1$s</string>
+    <string name="lock_title">La tablet está en pausa</string>
+    <string name="lock_text">Seguirá en pausa hasta que tu familia la reactive.</string>
+    <string name="lock_until">Podrás volver a usarla a las %1$s.</string>
+    <string name="schedule_until">Podrás volver a usarla a las %1$s.</string>
+    <string name="lost_title">Esta tablet se ha perdido</string>
+    <string name="lock_rules_lost">Couto no ha podido leer sus reglas. Una persona adulta tiene que desbloquear la tablet con el PIN y volver a crearlas.</string>
+</resources>

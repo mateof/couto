@@ -98,6 +98,7 @@ class Trebello(
     init {
         links.onRevoked = {
             forgetPositions()
+            endLostMode()
             phone.rulesChanged()
         }
     }
@@ -157,14 +158,19 @@ class Trebello(
 
     fun trackingInEffect(): Tracking? {
         val isLinked = link.value?.isRevoked == false
-        if (isLinked) forgetOldPositions() else forgetPositions()
-        return store.state.value.tracking.takeIf { isLinked }
+        if (isLinked) {
+            forgetOldPositions()
+        } else {
+            forgetPositions()
+            endLostMode()
+        }
+        return store.state.value.trackingInForce.takeIf { isLinked }
     }
 
     fun moved(position: Position, tracking: Tracking) {
         var isCurrent = false
         links.whileNotRevoked {
-            isCurrent = store.state.value.tracking == tracking
+            isCurrent = store.state.value.trackingInForce == tracking
             if (isCurrent) track.add(position)
         }
         if (!isCurrent) return
@@ -239,6 +245,10 @@ class Trebello(
         orders.forgetUnsent()
     }
 
+    private fun endLostMode() {
+        store.update { it.copy(lostMode = null) }
+    }
+
     private fun forgetOldPositions() {
         track.forgetOld(phone.now())
         orders.forgetOldPositions(phone.now())
@@ -249,7 +259,7 @@ class Trebello(
         outbox.clear()
         track.clear()
         reports.startAgain()
-        store.update { it.copy(requests = emptyList(), ruleVersions = emptyMap(), lockReply = null, tracking = null) }
+        store.update { it.copy(requests = emptyList(), ruleVersions = emptyMap(), lockReply = null, tracking = null, lostMode = null) }
     }
 
     private fun canSync() = link.value?.isRevoked == false && store.state.value.isSetUp

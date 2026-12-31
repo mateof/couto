@@ -8,6 +8,8 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+val usualTrackInterval: Duration = Duration.ofMinutes(1)
+
 data class Tracking(val id: String, val every: Duration)
 
 data class Position(val at: Instant, val latitude: Double, val longitude: Double, val accuracyMeters: Int) {

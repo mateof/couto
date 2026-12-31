@@ -55,7 +55,7 @@
     <string name="hidden_typing">Lo que escribes o buscas</string>
     <string name="hidden_screen">Tu pantalla, tu cámara ni tu micrófono</string>
     <string name="hidden_location">Dónde estás</string>
-    <string name="visible_location">Dónde está este móvil, solo cuando tu familia lo pide o sigue su recorrido. Couto siempre te avisa</string>
+    <string name="visible_location">Dónde está este móvil, solo cuando tu familia lo pide, sigue su recorrido o lo da por perdido. Couto siempre te avisa</string>
     <string name="location_channel">Ubicación</string>
     <string name="tracking_title">Compartiendo la ubicación con tu familia</string>
     <string name="tracking_text">Tu familia ve por dónde va este móvil hasta que lo desactive.</string>
@@ -76,6 +76,10 @@
     <string name="allowed_apps">Aplicaciones permitidas</string>
     <string name="lock_emergency">Llamada de emergencia</string>
     <string name="return_to_call">Volver a la llamada</string>
+    <string name="lost_title">Este móvil se ha perdido</string>
+    <string name="lost_call">Llamar a %1$s</string>
+    <string name="alarm_failing">La alarma del modo perdido no puede sonar</string>
+    <string name="alarm_silenced">«No molestar» silencia la alarma del modo perdido</string>
     <string name="app_limit_title">Has usado tu tiempo de %1$s de hoy</string>
     <string name="total_limit_title">Tu tiempo de hoy se ha terminado</string>
     <string name="tomorrow_limit">Mañana vuelves a tener %1$s.</string>
@@ -131,6 +135,7 @@
     <string name="paused_text">Tu familia ha pausado las reglas de este móvil.</string>
     <string name="resume_rules">Reanudar las reglas</string>
     <string name="lifted_order">Bloqueo</string>
+    <string name="lifted_lost_mode">Modo perdido</string>
     <string name="lifted_downtime">Descanso</string>
     <string name="lifted_school">Escuela</string>
     <string name="lifted_total_limit">Tiempo total del día</string>

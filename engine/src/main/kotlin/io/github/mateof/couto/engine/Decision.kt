@@ -6,7 +6,12 @@ import java.time.ZonedDateTime
 
 data class LockOrder(val id: String, val until: Instant? = null)
 
+data class LostMode(val id: String, val message: String? = null, val phone: String? = null) {
+    override fun toString() = "LostMode(id=$id)"
+}
+
 sealed interface ScreenLockReason {
+    data class ByLostMode(val lostMode: LostMode) : ScreenLockReason
     data class ByOrder(val order: LockOrder) : ScreenLockReason
     data class BySchedule(val window: ScheduleWindow) : ScreenLockReason
 }
@@ -25,6 +30,7 @@ data class Situation(
     val unreviewed: Set<String>,
     val visible: Set<String>,
     val hasUsageAccess: Boolean,
+    val lostMode: LostMode? = null,
 )
 
 data class Decision(
@@ -56,7 +62,8 @@ private class Decider(private val situation: Situation) {
     private val upcoming = nextWindow(rules.schedules, now)
 
     fun decide(): Decision {
-        val screenLock = order?.let(ScreenLockReason::ByOrder)
+        val screenLock = situation.lostMode?.let(ScreenLockReason::ByLostMode)
+            ?: order?.let(ScreenLockReason::ByOrder)
             ?: windows.maxByOrNull { it.end }?.let(ScreenLockReason::BySchedule)
         val blockedApps = apps.mapNotNull { app -> blockReason(app)?.let { app to it } }.toMap()
         val countdowns = countdowns(blockedApps.keys, screenLock)
@@ -97,7 +104,7 @@ private class Decider(private val situation: Situation) {
         return when {
             access == AppAccess.BLOCKED && !unlock.areRulesPaused -> BlockReason.BLOCKED
             isUnreviewed(app, access) && !unlock.areRulesPaused -> BlockReason.NOT_REVIEWED
-            order != null -> BlockReason.SCREEN_LOCKED
+            situation.lostMode != null || order != null -> BlockReason.SCREEN_LOCKED
             access == AppAccess.ALWAYS -> null
             windows.any { app !in it.schedule.allowedApps } -> BlockReason.SCREEN_LOCKED
             isUnlocked || !isClosed(budget.remaining(app)) -> null
