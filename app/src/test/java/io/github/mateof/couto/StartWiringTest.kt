@@ -11,7 +11,8 @@ class StartWiringTest {
     @Test
     fun `whoever opens the state first ends the locked boot`() {
         assertTrue(".also(lockedBoot.work::handOver)" in source("CoutoApp.kt"))
-        assertTrue("lockedBoot.work.keepRingingWith(alarm)" in source("CoutoApp.kt"))
+        assertTrue("lockedBoot.work.continueWith(alarm, isLost = !isLockReleased)" in source("CoutoApp.kt"))
+        assertTrue("LockedBoot(this, storage, speaker, scope)" in source("CoutoApp.kt") && "Alarm(store, speaker," in source("CoutoApp.kt"))
         assertTrue("forgetStates(store, storage, lockedBoot.data)" in source("CoutoApp.kt"))
     }
 

@@ -37,6 +37,7 @@ class Alarm(
     private var isPlaying = false
     private var quietUntilMillis = 0L
     private var hasFailed = false
+    private var hasLeft = false
 
     val isSilenced: Boolean
         @Synchronized get() = isPlaying && speaker.isMuted
@@ -69,6 +70,21 @@ class Alarm(
         }
     }
 
+    @Synchronized
+    fun leaveSounding() {
+        hasLeft = true
+        isLost = false
+        isPlaying = false
+        scheduleWakeUp(null)
+    }
+
+    fun takeOver(isLost: Boolean) {
+        change {
+            isPlaying = true
+            this.isLost = isLost
+        }
+    }
+
     suspend fun ring(): String? {
         try {
             check(change { isRinging = true }) { "The alarm could not sound" }
@@ -98,7 +114,11 @@ class Alarm(
 
     @Synchronized
     private fun refresh(): Boolean = try {
-        if (mustPlay()) play() else beQuiet()
+        when {
+            hasLeft -> Unit
+            mustPlay() -> play()
+            else -> beQuiet()
+        }
         hasFailed = false
         true
     } catch (error: RuntimeException) {

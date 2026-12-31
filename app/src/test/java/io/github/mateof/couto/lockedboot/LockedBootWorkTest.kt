@@ -7,7 +7,6 @@ import io.github.mateof.couto.data.TestStorage
 import io.github.mateof.couto.engine.LostMode
 import java.io.File
 import java.time.Duration
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -27,7 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LockedBootWorkTest {
-    private inner class Speaker(private val name: String) : AlarmSpeaker {
+    private inner class Speaker : AlarmSpeaker {
         override var isMuted = false
         override val loudest = 7
         override var volume: Int
@@ -40,18 +39,17 @@ class LockedBootWorkTest {
         override fun play() {
             threads += threadName()
             beforePlaying()
-            playing += name
-            mostAtOnce = maxOf(mostAtOnce, playing.size)
+            if (!isSounding) sounds++
+            isSounding = true
         }
 
         override fun stop() {
-            playing -= name
+            isSounding = false
         }
     }
 
     private val main = TestStorage()
     private val copy = TestStorage()
-    private val playing: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val threads = CopyOnWriteArrayList<String>()
     private val events = CopyOnWriteArrayList<String>()
     private val pauses = CopyOnWriteArrayList<Duration>()
@@ -62,19 +60,21 @@ class LockedBootWorkTest {
     private var beforePlaying = {}
     @Volatile private var phoneVolume = 3
     @Volatile private var isVolumeStuck = false
-    @Volatile private var mostAtOnce = 0
+    @Volatile private var isSounding = false
+    @Volatile private var sounds = 0
+    private val speaker = Speaker()
     @Volatile private var now = 1_000_000L
 
     private val lostMode = LostMode("3c9", "Llama, por favor", "600 000 000")
     private val store = StateStore(main.open()) { false }.apply { update { it.copy(isSetUp = true, lostMode = lostMode) } }
     private val data = LockedBootData(copy.open()).also { it.keep(store.state.value) }
     private val guard = lockedBootGuard(copy.open(), 1) { now }
-    private val usualAlarm = Alarm(store, Speaker("usual"), { false }, { 5_000L }, {}, {})
+    private val usualAlarm = Alarm(store, speaker, { false }, { 5_000L }, {}, {})
     private val work = LockedBootWork(
         scope = scope,
         thread = worker.asCoroutineDispatcher(),
         data = data,
-        alarm = Alarm(data.store, Speaker("locked"), { false }, { 5_000L }, wakeUps::add, {}),
+        alarm = Alarm(data.store, speaker, { false }, { 5_000L }, wakeUps::add, {}),
         isPaused = guard::isLockReleased,
         isInteractive = { true },
         isInCall = { false },
@@ -101,7 +101,7 @@ class LockedBootWorkTest {
             if (isTrue()) return
             Thread.sleep(10)
         }
-        throw AssertionError("$what: playing $playing, events $events, pauses $pauses")
+        throw AssertionError("$what: sounding $isSounding, events $events, pauses $pauses")
     }
 
     private fun nextStep() {
@@ -113,7 +113,7 @@ class LockedBootWorkTest {
 
     private fun ring() {
         work.run()
-        eventually("rings") { "locked" in playing && pauses.isNotEmpty() }
+        eventually("rings") { isSounding && pauses.isNotEmpty() }
     }
 
     private fun ringOnScreen() {
@@ -144,12 +144,12 @@ class LockedBootWorkTest {
         nextStep()
 
         assertEquals(setOf(Duration.ofSeconds(5)), pauses.toSet())
-        assertEquals(emptySet<String>(), playing)
+        assertFalse(isSounding)
         assertFalse(File(copy.main, "locked-boot.json").exists())
 
         now += Duration.ofMinutes(30).toMillis()
         steps.trySend(Unit)
-        eventually("rings after the pause") { "locked" in playing }
+        eventually("rings after the pause") { isSounding }
     }
 
     @Test
@@ -157,8 +157,9 @@ class LockedBootWorkTest {
         ringOnScreen()
 
         work.handOver(store)
+        work.continueWith(usualAlarm, isLost = false)
 
-        assertEquals(emptySet<String>(), playing)
+        assertFalse(isSounding)
         assertEquals(3, phoneVolume)
         assertNull(work.lostMode.value)
         assertEquals(listOf("shown", "service stopped"), events)
@@ -171,24 +172,26 @@ class LockedBootWorkTest {
         eventually("late requests end") { scope.coroutineContext.job.children.none() }
         assertEquals(listOf("shown", "service stopped"), events)
         assertEquals(wakeUpsAtTheEnd, wakeUps)
-        assertEquals(emptySet<String>(), playing)
+        assertFalse(isSounding)
     }
 
     @Test
-    fun `the usual alarm takes over without two alarms at once and the first volume comes back when it is found`() {
+    fun `the usual alarm takes over without cutting the sound and the first volume comes back when it is found`() {
         ringOnScreen()
 
         work.handOver(store)
-        work.keepRingingWith(usualAlarm)
+        assertTrue(isSounding)
+        assertEquals(7, phoneVolume)
+        work.continueWith(usualAlarm, isLost = true)
 
-        assertEquals(setOf("usual"), playing)
-        assertEquals(1, mostAtOnce)
+        assertTrue(isSounding)
+        assertEquals(1, sounds)
         assertEquals(7, phoneVolume)
         assertEquals(3, store.state.value.alarmVolumeBefore)
 
         store.update { it.copy(lostMode = null) }
         usualAlarm.lostMode(isOn = false)
-        assertEquals(emptySet<String>(), playing)
+        assertFalse(isSounding)
         assertEquals(3, phoneVolume)
     }
 
@@ -196,12 +199,24 @@ class LockedBootWorkTest {
     fun `the usual alarm rings after the unlock even if the PIN had silenced the locked one`() {
         ringOnScreen()
         work.quietFor(Duration.ofMinutes(1))
-        eventually("quiet") { playing.isEmpty() }
+        eventually("quiet") { !isSounding }
 
         work.handOver(store)
-        work.keepRingingWith(usualAlarm)
+        work.continueWith(usualAlarm, isLost = true)
 
-        assertEquals(setOf("usual"), playing)
+        assertTrue(isSounding)
+    }
+
+    @Test
+    fun `a lost mode opened with the PIN is silent after the unlock and gives the volume back`() {
+        ringOnScreen()
+        store.update { it.copy(lostMode = null) }
+
+        work.handOver(store)
+        work.continueWith(usualAlarm, isLost = true)
+
+        assertFalse(isSounding)
+        assertEquals(3, phoneVolume)
     }
 
     @Test
@@ -210,6 +225,7 @@ class LockedBootWorkTest {
         isVolumeStuck = true
 
         work.handOver(store)
+        work.continueWith(usualAlarm, isLost = false)
         assertEquals(3, store.state.value.alarmVolumeBefore)
 
         isVolumeStuck = false
@@ -221,9 +237,9 @@ class LockedBootWorkTest {
     @Test
     fun `a boot that did not ring before the unlock does not make the usual alarm ring`() {
         work.handOver(store)
-        work.keepRingingWith(usualAlarm)
+        work.continueWith(usualAlarm, isLost = true)
 
-        assertEquals(emptySet<String>(), playing)
+        assertFalse(isSounding)
         assertEquals(emptyList<String>(), events)
     }
 
@@ -244,7 +260,7 @@ class LockedBootWorkTest {
         }.get(2, TimeUnit.SECONDS)
 
         soundCanEnd.countDown()
-        eventually("sounds") { "locked" in playing }
+        eventually("sounds") { isSounding }
         assertEquals(setOf("locked-boot"), threads.toSet())
         caller.shutdownNow()
     }

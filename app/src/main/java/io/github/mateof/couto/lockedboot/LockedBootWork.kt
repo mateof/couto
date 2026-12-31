@@ -65,8 +65,8 @@ class LockedBootWork(
     }
 
     @Synchronized
-    fun keepRingingWith(usualAlarm: Alarm) {
-        if (hasSounded) usualAlarm.lostMode(isOn = true)
+    fun continueWith(usualAlarm: Alarm, isLost: Boolean) {
+        if (hasSounded) usualAlarm.takeOver(isLost)
     }
 
     @Synchronized
@@ -75,8 +75,7 @@ class LockedBootWork(
         running.cancel()
         work = null
         current.value = null
-        alarm.stop()
-        alarm.endQuiet()
+        alarm.leaveSounding()
         stopService()
     }
 

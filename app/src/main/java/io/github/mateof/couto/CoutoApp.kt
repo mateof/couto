@@ -87,7 +87,7 @@ open class CoutoApp : Application() {
     val storage by lazy { credentialStorage(filesDir, noBackupFilesDir, isUnlocked) }
     val lockedBoot by lazy {
         val storage = createDeviceProtectedStorageContext().run { Storage(filesDir, noBackupFilesDir) }
-        LockedBoot(this, storage, createSpeaker(), scope)
+        LockedBoot(this, storage, speaker, scope)
     }
     val store by lazy {
         StateStore(storage, wasSetUp = BaseRestrictions(this)::areApplied).also(lockedBoot.work::handOver)
@@ -112,9 +112,10 @@ open class CoutoApp : Application() {
     val unlockCodes by lazy { UnlockCodes(pinVault, SystemClock::elapsedRealtime) }
     val monitor by lazy { DeviceMonitor(this, crashGuard) }
 
+    private val speaker by lazy { createSpeaker() }
     private val phoneWaker by lazy { PhoneWaker(this) { alarm.check() } }
     val alarm: Alarm by lazy {
-        Alarm(store, createSpeaker(), CurrentCall(this)::isActive, SystemClock::elapsedRealtime, phoneWaker::wakeIn) {
+        Alarm(store, speaker, CurrentCall(this)::isActive, SystemClock::elapsedRealtime, phoneWaker::wakeIn) {
             Log.e("CoutoAlarm", "The alarm could not sound", it)
         }
     }
@@ -202,8 +203,7 @@ open class CoutoApp : Application() {
 
     private fun endLockedBoot() {
         val isLockReleased = crashGuard.isLockReleased()
-        store
-        if (!isLockReleased) lockedBoot.work.keepRingingWith(alarm)
+        lockedBoot.work.continueWith(alarm, isLost = !isLockReleased)
     }
 
     protected open fun startServices() {
