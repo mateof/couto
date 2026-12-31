@@ -56,7 +56,7 @@
     <string name="hidden_typing">What you type or search for</string>
     <string name="hidden_screen">Your screen, camera or microphone</string>
     <string name="hidden_location">Where you are</string>
-    <string name="visible_location">Where this phone is, only while your family asks for it or follows its route. Couto always tells you</string>
+    <string name="visible_location">Where this phone is, only while your family asks for it, follows its route or marks it as lost. Couto always tells you</string>
     <string name="location_channel">Location</string>
     <string name="tracking_title">Sharing your location with your family</string>
     <string name="tracking_text">Your family can see where this phone goes until they turn it off.</string>
@@ -77,6 +77,10 @@
     <string name="allowed_apps">Allowed apps</string>
     <string name="lock_emergency">Emergency call</string>
     <string name="return_to_call">Return to the call</string>
+    <string name="lost_title">This phone is lost</string>
+    <string name="lost_call">Call %1$s</string>
+    <string name="alarm_failing">The lost mode alarm cannot sound</string>
+    <string name="alarm_silenced">Do Not Disturb is silencing the lost mode alarm</string>
     <string name="app_limit_title">You have used your time for %1$s today</string>
     <string name="total_limit_title">Your time for today is up</string>
     <string name="tomorrow_limit">Tomorrow you will have %1$s again.</string>
@@ -132,6 +136,7 @@
     <string name="paused_text">Your family has paused the rules of this phone.</string>
     <string name="resume_rules">Resume the rules</string>
     <string name="lifted_order">Lock</string>
+    <string name="lifted_lost_mode">Lost mode</string>
     <string name="lifted_downtime">Downtime</string>
     <string name="lifted_school">School</string>
     <string name="lifted_total_limit">Daily total time</string>

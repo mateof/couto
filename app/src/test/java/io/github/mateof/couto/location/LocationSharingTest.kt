@@ -2,6 +2,7 @@ package io.github.mateof.couto.location
 
 import io.github.mateof.couto.data.StateStore
 import io.github.mateof.couto.data.TestStorage
+import io.github.mateof.couto.engine.LostMode
 import io.github.mateof.couto.engine.Position
 import io.github.mateof.couto.engine.Tracking
 import java.time.Duration
@@ -97,6 +98,17 @@ class LocationSharingTest {
 
         assertFalse(sharing.sharing.value.isActive)
         assertNull(sharing.appliedTracking)
+    }
+
+    @Test
+    fun `the route of a lost phone that nobody asked for is not confirmed as asked`() {
+        store.update { it.copy(lostMode = LostMode("7fa1")) }
+        sharing.refresh(tracking)
+        sharing.recorded = tracking
+        assertNull(sharing.appliedTracking)
+
+        store.update { it.copy(lostMode = LostMode("other")) }
+        assertEquals("7fa1", sharing.appliedTracking)
     }
 
     @Test

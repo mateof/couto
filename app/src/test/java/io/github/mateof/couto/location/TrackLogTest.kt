@@ -10,6 +10,7 @@ import java.time.ZoneId
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,6 +26,8 @@ class TrackLogTest {
 
     private fun points(index: Int = 0) = JSONObject(track.waiting()[index].data).getJSONArray("puntos").length()
 
+    private fun hours() = track.waiting().map { it.key.substringBeforeLast("-") }
+
     private fun trackFiles() = test.main.list().orEmpty().filter { it.startsWith("track-") }
 
     @Test
@@ -33,12 +36,28 @@ class TrackLogTest {
         track.add(at(start.plusSeconds(60)))
         track.add(at(start.plusSeconds(3_600)))
 
-        assertEquals(listOf("2026-03-10T19", "2026-03-10T18"), track.waiting().map { it.key })
+        assertEquals(listOf("2026-03-10T19", "2026-03-10T18"), hours())
+        assertTrue(track.waiting().all { Regex("""\d{4}-\d\d-\d\dT\d\d-[a-z0-9]{6,}""").matches(it.key) })
         assertTrue(track.waiting().all { it.collection == TRACK })
         val hour = JSONObject(track.waiting().last().data)
         assertEquals("2026-03-10", hour.getString("dia"))
         assertSameJson("""{"en":${start.toEpochMilli()},"lat":42.123456,"lon":-8.654321,"precision":12}""", hour.getJSONArray("puntos").getJSONObject(0))
         assertEquals(2, points(1))
+    }
+
+    @Test
+    fun `an hour keeps its key while it grows and after restarting and starting again gives it another`() {
+        track.add(at(start))
+        val key = track.waiting().single().key
+        track.settle(track.waiting())
+        track = open()
+        track.add(at(start.plusSeconds(60)))
+        assertEquals(key, track.waiting().single().key)
+
+        track.clear()
+        track.add(at(start.plusSeconds(120)))
+
+        assertNotEquals(key, track.waiting().single().key)
     }
 
     @Test
@@ -49,7 +68,7 @@ class TrackLogTest {
 
         track = open()
 
-        assertEquals(listOf("2026-03-10T19"), track.waiting().map { it.key })
+        assertEquals(listOf("2026-03-10T19"), hours())
         assertEquals(start.plusSeconds(3_600), track.last?.at)
         track.settle(track.waiting())
         assertFalse(open().hasWaiting)
@@ -72,7 +91,7 @@ class TrackLogTest {
         track.settle(track.waiting())
         track.add(at(Instant.parse("2026-10-25T01:30:00Z")))
 
-        assertEquals("2026-10-25T02", track.waiting().single().key)
+        assertEquals("2026-10-25T02", hours().single())
         assertEquals(2, points())
     }
 

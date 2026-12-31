@@ -3,6 +3,7 @@ package io.github.mateof.couto.debug
 import android.content.Context
 import android.net.Network
 import io.github.mateof.couto.CoutoApp
+import io.github.mateof.couto.alarm.AlarmSpeaker
 import io.github.mateof.couto.policy.AppSuspender
 import java.net.URL
 import java.net.URLConnection
@@ -10,6 +11,9 @@ import java.net.URLConnection
 class DebugCoutoApp : CoutoApp() {
     @Volatile
     var refusedApp: String? = null
+
+    @Volatile
+    var isSpeakerBroken = false
 
     private val updateTests by lazy { getSharedPreferences("update-tests", Context.MODE_PRIVATE) }
 
@@ -31,6 +35,15 @@ class DebugCoutoApp : CoutoApp() {
         super.openUpdateConnection(network, updateServer?.let { URL(it + url.path) } ?: url)
 
     override fun createSuspender(): AppSuspender = RefusingSuspender(super.createSuspender()) { refusedApp }
+
+    override fun createSpeaker(): AlarmSpeaker = BreakableSpeaker(super.createSpeaker()) { isSpeakerBroken }
+}
+
+private class BreakableSpeaker(private val speaker: AlarmSpeaker, private val isBroken: () -> Boolean) : AlarmSpeaker by speaker {
+    override fun play() {
+        if (isBroken()) error("The speaker was broken over adb")
+        speaker.play()
+    }
 }
 
 private class RefusingSuspender(

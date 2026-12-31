@@ -40,10 +40,10 @@ import kotlinx.coroutines.withContext
 const val ONE_SECOND_MILLIS = 1_000L
 
 @Composable
-fun PinGate(onBack: () -> Unit, onUseCode: (() -> Unit)? = null, onOpen: () -> Unit) {
+fun PinGate(onBack: () -> Unit, onUseCode: (() -> Unit)? = null, onType: () -> Unit = {}, onOpen: () -> Unit) {
     var isRecovering by remember { mutableStateOf(false) }
     if (isRecovering) {
-        RecoveryPage(onBack = { isRecovering = false }, onDone = onOpen)
+        RecoveryPage(onBack = { isRecovering = false }, onType, onDone = onOpen)
     } else {
         PinPage(onBack, onForgotten = { isRecovering = true }, onUseCode, onOpen)
     }
@@ -110,7 +110,7 @@ fun countdownText(remaining: Duration): String {
 }
 
 @Composable
-private fun RecoveryPage(onBack: () -> Unit, onDone: () -> Unit) {
+private fun RecoveryPage(onBack: () -> Unit, onType: () -> Unit, onDone: () -> Unit) {
     val app = LocalContext.current.couto
     val scope = rememberCoroutineScope()
     var code by remember { mutableStateOf("") }
@@ -143,6 +143,7 @@ private fun RecoveryPage(onBack: () -> Unit, onDone: () -> Unit) {
             onValueChange = {
                 code = it
                 result = null
+                onType()
             },
             label = { Text(stringResource(R.string.recovery_label)) },
             isError = result != null,

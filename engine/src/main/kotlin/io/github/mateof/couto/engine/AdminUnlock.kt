@@ -5,7 +5,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
-enum class LiftedReason { ORDER, DOWNTIME, SCHOOL, USAGE_ACCESS, TOTAL_LIMIT, APP_LIMIT }
+enum class LiftedReason { ORDER, DOWNTIME, SCHOOL, USAGE_ACCESS, TOTAL_LIMIT, APP_LIMIT, LOST_MODE }
 
 sealed interface UnlockChoice {
     data class For(val duration: Duration) : UnlockChoice

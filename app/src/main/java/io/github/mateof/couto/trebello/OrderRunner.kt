@@ -122,6 +122,7 @@ class OrderRunner(
     }
 
     fun forgetUnsent() {
+        synchronized(this) { accepted.map { it.order.id } }.forEach(::abandon)
         val positions = unsentPositions()
         positions.forEach { keep(OrderRecord(it.id, failed("interrumpida").toString())) }
         outbox.waiting.filter { it.collection == ORDERS }.forEach { outbox.remove(ORDERS, it.key) }

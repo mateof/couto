@@ -7,11 +7,13 @@ import io.github.mateof.couto.data.Notice
 import io.github.mateof.couto.data.NoticeType
 import io.github.mateof.couto.data.Opening
 import io.github.mateof.couto.data.ReplyState
+import io.github.mateof.couto.data.lastUnlock
 import io.github.mateof.couto.engine.AdminUnlock
 import io.github.mateof.couto.engine.DailyLimit
 import io.github.mateof.couto.engine.DailyUsage
 import io.github.mateof.couto.engine.LiftedReason
 import io.github.mateof.couto.engine.LockOrder
+import io.github.mateof.couto.engine.LostMode
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.Situation
 import io.github.mateof.couto.engine.TimeGrant
@@ -45,6 +47,7 @@ fun decisionOf(state: LocalState, usage: DailyUsage = usedToday) = decide(
         unreviewed = emptySet(),
         visible = emptySet(),
         hasUsageAccess = true,
+        lostMode = state.lostMode,
     ),
 )
 
@@ -105,6 +108,23 @@ class PhoneReportTest {
     fun `without a lock the screen is free or out of time`() {
         assertEquals("libre", phoneReport().section("pantalla").getString("modo"))
         assertEquals("limite_total", phoneReport(LocalState(rules = RuleSet(totalLimit = DailyLimit(1, 1)))).section("pantalla").getString("modo"))
+    }
+
+    @Test
+    fun `a lost phone says so with the id it was asked and without its message or its phone`() {
+        val status = phoneReport(LocalState(lock = LockOrder("one"), lostMode = LostMode("3c9", "Call us", "600 000 000"))).status(now)
+
+        assertSameJson("""{"modo":"perdido","id":"3c9"}""", status.getJSONObject("pantalla"))
+        assertFalse("Call us" in status.toString() || "600" in status.toString())
+    }
+
+    @Test
+    fun `ending the lost mode is told in its notice and does not hide the unlock in effect`() {
+        val unlock = Notice("n", NoticeType.OPENED_WITH_PIN, now, opening = Opening(LiftedReason.ORDER, UnlockChoice.PauseRules))
+        val found = Notice("m", NoticeType.OPENED_WITH_PIN, now, opening = Opening(LiftedReason.LOST_MODE, UnlockChoice.UntilLockedAgain))
+
+        assertEquals(unlock, listOf(unlock, found, Notice("o", NoticeType.PIN_FAILURES, now)).lastUnlock())
+        assertSameJson("""{"tipo":"abierto_pin","ocurridoEn":${now.toEpochMilli()},"motivo":"perdido","duracion":"hasta_bloquear"}""", checkNotNull(noticeData(found) { it }))
     }
 
     @Test

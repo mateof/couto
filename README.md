@@ -18,7 +18,8 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Se vincula con Trebello con un QR o un código. Recibe de allí los límites, los horarios, el bloqueo y el tiempo extra aprobado, y conserva los últimos sin conexión.
 - Envía a Trebello el estado, el uso diario, las aplicaciones instaladas y los avisos. Sin conexión, los guarda y los envía al volver. El detalle está en [docs/PRIVACY.md](docs/PRIVACY.md#qué-se-envía-a-trebello).
 - Los cambios hechos en Trebello llegan en segundos. También acepta cuatro órdenes: decir dónde está el móvil, hacerlo sonar, enviar su estado y liberarlo. El panel aún no tiene botones para ellas.
-- Sigue el recorrido del móvil si se activa en Trebello, también sin conexión. Quien lo usa lo ve siempre: notificación permanente y tarjeta en el inicio. El móvil guarda 7 días. El panel aún no tiene botón para activarlo.
+- Sigue el recorrido del móvil si se activa en Trebello, también sin conexión. Quien lo usa lo ve siempre: notificación permanente y tarjeta en el inicio. En un bloqueo o un límite lo dice la propia pantalla. El móvil guarda 7 días. El panel aún no tiene botón para activarlo.
+- Modo perdido: muestra tu mensaje y tu teléfono, suena aunque esté en silencio y anota el recorrido hasta que lo quites desde Trebello o con el PIN. El panel aún no tiene botón para activarlo.
 - Quien usa el móvil puede pedir más tiempo y ver la respuesta.
 - Códigos de un solo uso, creados en Trebello, para desbloquear el móvil por teléfono sin decir el PIN. El móvil no necesita conexión.
 - «Desbloquear como administrador» en todas las pantallas de bloqueo. Funciona sin conexión.
@@ -28,7 +29,7 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 
 ## Previsto
 
-- Modo perdido y mensajes.
+- Mensajes.
 
 ## Límites conocidos
 
@@ -38,7 +39,8 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - El tiempo solo cuenta con la aplicación en pantalla. El audio en segundo plano y los widgets no suman.
 - Couto impide cambiar la hora en los Ajustes, pero confía en la hora que recibe de la red. Una red que la falsifique puede adelantar o retrasar los límites.
 - Si se corta la conexión en directo con Trebello, un cambio puede tardar 1 minuto con la pantalla encendida y hasta 9 apagada, o hasta que se encienda. Si el corte no se nota al momento, unos 2 minutos con la pantalla encendida y hasta 15 apagada.
-- Hacer sonar el móvil funciona en silencio, pero no si «No molestar» silencia las alarmas. Trebello lo indica como fallo.
+- Hacer sonar el móvil funciona en silencio, pero no si «No molestar» silencia las alarmas. Trebello lo indica como fallo. Lo mismo pasa con el modo perdido, que lo indica en el estado.
+- En modo perdido se puede apagar el móvil. Al encenderlo vuelve, pero si tiene PIN de Android no suena ni se ve hasta que alguien lo escriba.
 - La ubicación depende de los sensores del aparato. Una tableta sin GPS solo tiene la de la red, que falla en cientos de metros o no existe. Dentro de un edificio puede tardar o no llegar.
 - Con la pantalla apagada y el móvil quieto, el recorrido mira la posición cada 5 minutos. Al empezar a moverse puede perder esos primeros minutos.
 - El recorrido no está probado en un aparato real: no se conoce cuánta batería gasta ni si los ahorros de batería de cada marca lo cortan.
@@ -100,6 +102,7 @@ adb shell am broadcast -a lock -n io.github.mateof.couto/.debug.DebugCommandRece
 | `update-crash` | `--ei versionCode 2000`: esa versión falla al arrancar. Con 0, deja de fallar |
 | `update-check`, `update-now`, `update-soon`, `update-status` | |
 | `rules-clear`, `lock`, `unlock`, `release`, `release-status`, `crash` | |
+| `break-speaker` | Simula que la alarma no puede sonar. Con `--ez isBroken false`, deja de simularlo |
 | `refuse-resume` | `--es app paquete`: simula que Android no la reactiva. Sin parámetros, deja de simularlo |
 | `abandon` | Deja de ser administrador sin deshacer nada. Solo para pruebas |
 

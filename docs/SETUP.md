@@ -64,7 +64,7 @@ Couto ya las acepta, pero la app de Trebello todavía no tiene botones para darl
 
 | Orden | Qué hace |
 |---|---|
-| Hacer sonar | Suena 10 segundos a todo volumen por el canal de alarma, también en silencio |
+| Hacer sonar | Suena 10 segundos a todo volumen por el canal de alarma, también en silencio. Durante una llamada no suena, y se calla si empieza una |
 | Enviar el estado | Actualiza en Trebello la batería, los permisos y el uso |
 | Ubicar | Dice dónde está el móvil. Quien lo usa ve que se ha pedido |
 | Liberar | Lo mismo que «Liberar este móvil»: quita Couto como administrador y no se puede deshacer desde Trebello |
@@ -79,7 +79,19 @@ Al activarlo en Trebello, Couto anota por dónde va el móvil y lo envía, como 
 - La primera vez, Couto se concede el permiso de ubicación y Android muestra un aviso.
 - Si la ubicación del sistema está apagada, Couto la enciende y la vuelve a apagar al terminar. Si alguien la apaga a mitad, la enciende otra vez. Mientras está encendida, otras aplicaciones con permiso también pueden usarla.
 - Al desvincular o liberar el móvil, el recorrido se para y las posiciones guardadas en él se borran. Las que ya están en Trebello se borran allí.
-- Trebello guarda cada hora entera y la última versión sustituye a la anterior. Si el móvil pierde los puntos de la hora en curso, por vincularlo otra vez o por reiniciarse sin espacio libre, los de esa hora que ya estaban en Trebello también se pierden.
+
+### Modo perdido
+
+Para cuando no aparece o lo han robado. Al activarlo en Trebello, el móvil muestra tu mensaje y tu teléfono, suena sin parar y anota su recorrido. La app de Trebello todavía no tiene botón para activarlo.
+
+- Tapa todo, también las aplicaciones permitidas y un desbloqueo en curso. Quien lo encuentre solo puede llamarte, llamar a emergencias o escribir el PIN. Si el aparato no puede llamar, el número sale como texto.
+- El teléfono admite 20 caracteres como mucho: cifras, espacios, `+`, `-` y paréntesis. El mensaje, 200. Si uno no vale, el modo perdido se activa sin él y el estado lo indica.
+- Suena a todo volumen por el canal de alarma, aunque esté en silencio. Calla durante una llamada, en el marcador de emergencia (2 minutos como mucho) y mientras se escribe el PIN. Si se deja el PIN 1 minuto sin tocar, vuelve a sonar.
+- Se quita desde Trebello, con el PIN o con el código de recuperación. Un código de un solo uso no lo quita. Después vuelven el bloqueo, los horarios, los límites o el desbloqueo que hubiera.
+- Si lo quitas con el PIN, apágalo también en Trebello. Para darlo por perdido otra vez, actívalo de nuevo.
+- El mensaje y el teléfono se borran del móvil al terminar. También al liberarlo o si Trebello lo desvincula.
+- Sin conexión no se entera hasta que la recupere. Una vez activado, sigue sin conexión y después de reiniciar.
+- **Si tiene PIN o patrón de Android, tras reiniciarse no suena ni se ve hasta que alguien lo escriba.** También se puede apagar desde el menú de encendido.
 
 ## Desbloquear sin conexión
 
@@ -123,7 +135,10 @@ Con el móvil vinculado y un límite diario, quien lo usa puede tocar «Pedir m�
 | El móvil sigue bloqueado después de desbloquearlo en Trebello | Un reloj muy atrasado en el equipo donde usas Trebello puede retrasar el desbloqueo. Corrige la hora y vuelve a intentarlo |
 | Las órdenes fallan siempre con el error `retrasada` | El equipo donde usas Trebello tiene el reloj más de 10 minutos atrasado. Corrige la hora y repite la orden |
 | «Hacer sonar» falla con el error `alarma_silenciada` | «No molestar» silencia las alarmas en ese móvil. Permítelas en sus ajustes o desactívalo |
-| «Ubicar» falla con el error `sin_permiso`, o el estado dice que falta la ubicación | El sistema no ha dejado que Couto se conceda el permiso. Couto lo vuelve a intentar solo. En los ajustes de Android no se puede cambiar, porque lo fija el administrador |
+| «Hacer sonar» falla con el error `en_llamada` | Había una llamada en curso o empezó mientras sonaba. Repite la orden cuando termine |
+| El estado dice que la alarma del modo perdido no puede sonar | El móvil muestra el mensaje, pero el sonido falla. Couto lo intenta cada segundo. Si sigue así, reinícialo |
+| El estado dice que «No molestar» silencia la alarma del modo perdido | El móvil muestra el mensaje, pero no suena. Couto no puede cambiar «No molestar» |
+| «Ubicar» falla con el error `sin_permiso`, o el estado dice que falta la ubicación | El sistema no ha dejado que Couto se conceda el permiso. Dáselo en los ajustes de la aplicación, con «Permitir siempre». Couto también lo vuelve a intentar solo |
 | «Ubicar» falla con el error `ubicacion_apagada` | El sistema no ha dejado encender la ubicación. Actívala en los ajustes rápidos |
 | «Ubicar» falla con el error `sin_posicion` | El móvil no ha encontrado su posición y no recuerda ninguna. Repite la orden cerca de una ventana o con el wifi encendido |
 | «No se puede sincronizar» | Comprueba la conexión. Las últimas reglas siguen activas y Couto lo reintenta solo |

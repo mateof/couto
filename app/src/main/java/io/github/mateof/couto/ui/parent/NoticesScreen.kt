@@ -82,6 +82,7 @@ private fun openingText(@StringRes text: Int, opening: Opening): String {
     }
     val reason = when (opening.reason) {
         LiftedReason.ORDER -> R.string.lifted_order
+        LiftedReason.LOST_MODE -> R.string.lifted_lost_mode
         LiftedReason.DOWNTIME -> R.string.lifted_downtime
         LiftedReason.SCHOOL -> R.string.lifted_school
         LiftedReason.USAGE_ACCESS -> R.string.lifted_usage_access

@@ -13,18 +13,24 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
 private const val FILES = 8 * 24
 private const val MOST_POINTS = 600
+private const val NO_SUFFIX = ""
 private val kept = Duration.ofDays(7)
 
-private data class TrackHour(val hour: LocalDateTime, val points: List<Position>, val isSent: Boolean = false)
+private data class TrackHour(val hour: LocalDateTime, val points: List<Position>, val isSent: Boolean = false, val suffix: String = newSuffix())
 
 class TrackLog(private val storage: Storage, private val zone: () -> ZoneId) {
-    private val files = List(FILES) { storage.file("track-$it.json", Format(TrackHour::toJson, JSONObject::toTrackHour), usesReserve = false) }
+    private val files = List(FILES) { storage.file("track-$it.json", Format(TrackHour::toJson, JSONObject::toTrackHour, migrations = listOf(::withoutSuffix)), usesReserve = false) }
     private val hours = files.map { it.read().valueOrNull() }.toMutableList()
+
+    init {
+        hours.forEachIndexed { index, hour -> if (hour?.suffix == NO_SUFFIX) save(index, hour.copy(suffix = newSuffix())) }
+    }
 
     val last: Position?
         @Synchronized get() = hours.filterNotNull().flatMap { it.points }.maxByOrNull { it.at }
@@ -36,9 +42,9 @@ class TrackLog(private val storage: Storage, private val zone: () -> ZoneId) {
     fun add(position: Position) {
         val hour = position.at.atZone(zone()).toLocalDateTime().truncatedTo(ChronoUnit.HOURS)
         val index = Math.floorMod(hour.toEpochSecond(ZoneOffset.UTC) / Duration.ofHours(1).seconds, FILES)
-        val points = hours[index]?.takeIf { it.hour == hour }?.points.orEmpty()
-        if (points.any { it.at == position.at }) return
-        save(index, TrackHour(hour, (points + position).sortedBy { it.at }.takeLast(MOST_POINTS)))
+        val known = hours[index]?.takeIf { it.hour == hour } ?: TrackHour(hour, emptyList())
+        if (known.points.any { it.at == position.at }) return
+        save(index, known.copy(points = (known.points + position).sortedBy { it.at }.takeLast(MOST_POINTS), isSent = false))
     }
 
     @Synchronized
@@ -78,7 +84,7 @@ fun Position.toPanelJson(): JSONObject = JSONObject()
 
 private fun TrackHour.toOutgoing() = Outgoing(
     collection = TRACK,
-    key = hour.toString().substringBefore(":"),
+    key = "${hour.toString().substringBefore(":")}-$suffix",
     data = JSONObject().put("dia", hour.toLocalDate().toString()).put("puntos", JSONArray(points.map { it.toPanelJson() })).toString(),
 )
 
@@ -86,11 +92,17 @@ private fun TrackHour.toJson() = JSONObject()
     .put("hour", hour.toString())
     .put("points", JSONArray(points.map { it.toPanelJson() }))
     .put("isSent", isSent)
+    .put("suffix", suffix)
 
 private fun JSONObject.toTrackHour() = TrackHour(
     hour = LocalDateTime.parse(getString("hour")),
     points = objects("points").map { it.toPosition() }.ifEmpty { throw NoSuchElementException("points") },
     isSent = getBoolean("isSent"),
+    suffix = getString("suffix"),
 )
+
+private fun withoutSuffix(hour: JSONObject): JSONObject = hour.put("suffix", NO_SUFFIX)
+
+private fun newSuffix(): String = UUID.randomUUID().toString().substringBefore("-")
 
 private fun JSONObject.toPosition() = Position(Instant.ofEpochMilli(getLong("en")), getDouble("lat"), getDouble("lon"), getInt("precision"))

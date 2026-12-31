@@ -17,6 +17,7 @@ import io.github.mateof.couto.R
 import io.github.mateof.couto.admin.DeviceOwner
 import io.github.mateof.couto.apps.InstalledApp
 import io.github.mateof.couto.control.ParentControl
+import io.github.mateof.couto.data.lastUnlock
 import io.github.mateof.couto.engine.ClockAnchor
 import io.github.mateof.couto.engine.Position
 import io.github.mateof.couto.location.Located
@@ -63,7 +64,7 @@ class AndroidPhone(private val app: CoutoApp) : PhoneSide {
     override fun rulesChanged() = app.monitor.evaluateSoon()
 
     override fun report(): PhoneReport? = app.monitor.snapshot.value?.let { snapshot ->
-        reportOf(snapshot, app.notices.notices.value.lastOrNull { it.opening != null }, facts(snapshot))
+        reportOf(snapshot, app.notices.notices.value.lastUnlock(), facts(snapshot))
     }
 
     override fun installedApps(): List<InstalledApp> = app.catalog.installed(app.store.state.value.inventory.unreviewed)
@@ -75,7 +76,7 @@ class AndroidPhone(private val app: CoutoApp) : PhoneSide {
         return Closeable { if (lock.isHeld) lock.release() }
     }
 
-    override suspend fun ring(): String? = Ringer(app).ring()
+    override suspend fun ring(): String? = app.alarm.ring()
 
     override suspend fun refreshReport(): String? {
         val previous = app.monitor.snapshot.value
@@ -145,6 +146,8 @@ class AndroidPhone(private val app: CoutoApp) : PhoneSide {
         return listOfNotNull(
             app.getString(R.string.rules_lost_title).takeIf { snapshot.state.areRulesLost },
             app.getString(R.string.storage_full_title).takeIf { app.storage.hasUnsavedChanges.value },
+            app.getString(R.string.alarm_failing).takeIf { app.alarm.isFailing },
+            app.getString(R.string.alarm_silenced).takeIf { app.alarm.isSilenced },
             app.getString(R.string.newer_data_title).takeIf { app.storage.hasNewerData.value },
             app.resources.getQuantityString(R.plurals.connection_misunderstood, misunderstood, misunderstood).takeIf { misunderstood > 0 },
             app.resources.getQuantityString(R.plurals.connection_refusals, refused, refused).takeIf { refused > 0 },

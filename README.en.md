@@ -18,7 +18,8 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - Links to Trebello with a QR or a code. It receives limits, schedules, locks and approved extra time from there, and keeps the last ones offline.
 - Sends status, daily usage, installed apps and alerts to Trebello. Offline, it keeps them and sends them later. Details in [docs/PRIVACY.md](docs/PRIVACY.md#qué-se-envía-a-trebello) (in Spanish).
 - Changes made in Trebello arrive in seconds. It also accepts four orders: tell where the phone is, ring it, send its status and release it. The panel has no buttons for them yet.
-- Follows the route of the phone if it is turned on in Trebello, also offline. The person using it always sees it: a permanent notification and a card on the home screen. The phone keeps 7 days. The panel has no button to turn it on yet.
+- Follows the route of the phone if it is turned on in Trebello, also offline. The person using it always sees it: a permanent notification and a card on the home screen. During a lock or a limit, the screen itself says so. The phone keeps 7 days. The panel has no button to turn it on yet.
+- Lost mode: shows your message and phone number, rings even in silent mode and records the route until you turn it off from Trebello or with the PIN. The panel has no button to turn it on yet.
 - The person using the phone can ask for more time and see the answer.
 - One-time codes, created in Trebello, to unlock the phone over a call without sharing the PIN. The phone does not need a connection.
 - "Unlock as administrator" on every lock screen. It works offline.
@@ -28,7 +29,7 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 
 ## Planned
 
-- Lost mode and messages.
+- Messages.
 
 ## Known limits
 
@@ -38,7 +39,8 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - Time only counts while the app is on screen. Background audio and widgets do not add up.
 - Couto prevents changing the time in Settings, but it trusts the time received from the network. A network that forges it can bring limits forward or delay them.
 - If the live connection with Trebello is lost, a change can take 1 minute with the screen on and up to 9 with it off, or until it is turned on. If the loss is not noticed right away, about 2 minutes with the screen on and up to 15 with it off.
-- Ringing the phone works in silent mode, but not if Do Not Disturb silences alarms. Trebello shows it as failed.
+- Ringing the phone works in silent mode, but not if Do Not Disturb silences alarms. Trebello shows it as failed. The same happens in lost mode, which shows it in the status.
+- In lost mode the phone can be turned off. Lost mode returns when it is turned on, but if it has an Android PIN it neither rings nor shows until someone enters it.
 - Location depends on the sensors of the device. A tablet without GPS only has the one from the network, which can be hundreds of meters off or missing. Inside a building it can take long or not arrive.
 - With the screen off and the phone still, the route checks the position every 5 minutes. When it starts moving, those first minutes can be missing.
 - The route has not been tried on a real device: neither the battery it uses nor whether the battery savers of each brand stop it is known.
@@ -100,6 +102,7 @@ adb shell am broadcast -a lock -n io.github.mateof.couto/.debug.DebugCommandRece
 | `update-crash` | `--ei versionCode 2000`: that version crashes on start. With 0, it stops crashing |
 | `update-check`, `update-now`, `update-soon`, `update-status` | |
 | `rules-clear`, `lock`, `unlock`, `release`, `release-status`, `crash` | |
+| `break-speaker` | Simulates that the alarm cannot sound. With `--ez isBroken false`, it stops simulating |
 | `refuse-resume` | `--es app package`: simulates that Android does not resume it. Without parameters, it stops simulating |
 | `abandon` | Stops being the administrator without undoing anything. For testing only |
 

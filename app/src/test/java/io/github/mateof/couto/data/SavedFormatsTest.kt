@@ -4,6 +4,7 @@ import io.github.mateof.couto.engine.AppAccess
 import io.github.mateof.couto.engine.DailyLimit
 import io.github.mateof.couto.engine.LiftedReason
 import io.github.mateof.couto.engine.LockOrder
+import io.github.mateof.couto.engine.LostMode
 import io.github.mateof.couto.engine.TimeGrant
 import io.github.mateof.couto.engine.Tracking
 import io.github.mateof.couto.location.TrackLog
@@ -71,7 +72,7 @@ class SavedFormatsTest {
 
         store.update { it.copy(lockedHereAt = Instant.EPOCH) }
 
-        assertEquals(5, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
+        assertEquals(6, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
     }
 
     @Test
@@ -157,7 +158,7 @@ class SavedFormatsTest {
         val changed = store.state.value.copy(tracking = Tracking("7fa1", Duration.ofSeconds(30)), locatedAt = Instant.EPOCH, isLocationBorrowed = true)
         store.update { changed }
         assertEquals(changed, StateStore(test.open()) { true }.state.value)
-        assertEquals(5, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
+        assertEquals(6, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
     }
 
     @Test
@@ -174,6 +175,54 @@ class SavedFormatsTest {
         val changed = store.state.value.copy(locatedSeenAt = askedAt)
         store.update { changed }
         assertEquals(changed, StateStore(test.open()) { true }.state.value)
+    }
+
+    @Test
+    fun `a phone that 0727e6a locked and followed stays so and is not lost`() {
+        val test = installed("0727e6a")
+
+        val store = StateStore(test.open()) { true }
+
+        val state = store.state.value
+        assertFalse(state.areRulesLost)
+        assertEquals(LockOrder("L1"), state.lock)
+        assertEquals(Tracking("r1", Duration.ofSeconds(30)), state.trackingInForce)
+        assertNull(state.lostMode ?: state.alarmVolumeBefore)
+        assertEquals(emptySet<String>(), state.openedLostModes)
+        val changed = state.copy(lostMode = LostMode("3c9", "Call us", "600 000 000"), openedLostModes = setOf("older"), alarmVolumeBefore = 4)
+        store.update { changed }
+        assertEquals(changed, StateStore(test.open()) { true }.state.value)
+        assertEquals(6, JSONObject(File(test.main, "state.json").readText()).getInt("version"))
+    }
+
+    @Test
+    fun `the hour that 0727e6a had sent gets a key of its own once and is not sent again until it grows`() {
+        val test = installed("0727e6a")
+        val zone = { ZoneId.of("Europe/Madrid") }
+        val track = TrackLog(test.open(), zone)
+        val last = checkNotNull(track.last)
+        assertFalse(track.hasWaiting)
+        val saved = File(test.main, "track-49.json").readText()
+
+        TrackLog(test.open(), zone).add(last.copy(at = last.at.plusSeconds(30)))
+
+        val hour = TrackLog(test.open(), zone).waiting().single()
+        assertEquals("2026-12-31T01-" + JSONObject(saved).getString("suffix"), hour.key)
+        assertEquals(4, JSONObject(hour.data).getJSONArray("puntos").length())
+        assertEquals(2, JSONObject(saved).getInt("version"))
+    }
+
+    @Test
+    fun `the hour that 0727e6a had sent is sent with the key that is saved without restarting`() {
+        val test = installed("0727e6a")
+        val track = TrackLog(test.open()) { ZoneId.of("Europe/Madrid") }
+        val saved = JSONObject(File(test.main, "track-49.json").readText())
+        val last = checkNotNull(track.last)
+
+        track.add(last.copy(at = last.at.plusSeconds(30)))
+
+        assertEquals("2026-12-31T01-" + saved.getString("suffix"), track.waiting().single().key)
+        assertTrue(saved.getString("suffix").isNotEmpty())
     }
 
     @Test

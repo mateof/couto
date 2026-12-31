@@ -23,11 +23,60 @@ class DecisionTest {
         unreviewed: Set<String> = emptySet(),
         visible: Set<String> = emptySet(),
         hasUsageAccess: Boolean = true,
+        lostMode: LostMode? = null,
     ) = Situation(
         now, rules, usage, extra, lock, unlock,
         apps = apps + "dialer", essential = setOf("dialer", "settings"), unreviewed = unreviewed, visible = visible,
-        hasUsageAccess = hasUsageAccess,
+        hasUsageAccess = hasUsageAccess, lostMode = lostMode,
     )
+
+    @Test
+    fun `a lost phone is locked above everything and what was underneath is still there when it ends`() {
+        val lost = LostMode("lost")
+        val rules = RuleSet(
+            apps = mapOf("chat" to AppAccess.ALWAYS),
+            totalLimit = everyDay(1),
+            schedules = listOf(night(allowedApps = setOf("chat"))),
+        )
+        val midnight = at("2026-03-10T23:00")
+        val underneath = listOf(
+            situation(),
+            situation(rules = rules, usage = DailyUsage(today, total = minutes(1))),
+            situation(rules = RuleSet(totalLimit = everyDay(1)), visible = setOf("game")),
+            situation(now = at("2026-03-10T21:58"), rules = rules),
+            situation(now = midnight, rules = rules),
+            situation(now = midnight, rules = rules, lock = LockOrder("order", midnight.toInstant().plusSeconds(600))),
+            situation(lock = LockOrder("order"), unlock = AdminUnlock(liftedLocks = setOf("order"))),
+            situation(rules = rules, unlock = AdminUnlock(areRulesPaused = true)),
+            situation(rules = rules, unlock = AdminUnlock(pausedUntil = tuesday.toInstant().plusSeconds(900))),
+        )
+
+        underneath.forEach { before ->
+            val expected = decide(before)
+            val decision = decide(before.copy(lostMode = lost))
+
+            assertEquals(ScreenLockReason.ByLostMode(lost), decision.screenLock)
+            assertEquals(emptySet<String>(), decision.lockAllowedApps)
+            assertEquals(apps.associateWith { BlockReason.SCREEN_LOCKED }, decision.blockedApps)
+            assertEquals(emptyMap<WarningSubject, java.time.Duration>(), decision.countdowns)
+            assertEquals(expected.inForce, decision.inForce)
+        }
+    }
+
+    @Test
+    fun `an app that is not allowed keeps its own reason while the phone is lost`() {
+        val decision = decide(situation(rules = RuleSet(apps = mapOf("game" to AppAccess.BLOCKED)), lostMode = LostMode("lost")))
+
+        assertEquals(BlockReason.BLOCKED, decision.blockedApps["game"])
+    }
+
+    @Test
+    fun `the message and the phone of a lost phone are not in what is written to the log`() {
+        val decision = decide(situation(lostMode = LostMode("lost", "Call us", "600 000 000")))
+
+        assertTrue("lost" in decision.toString())
+        assertTrue("Call us" !in decision.toString() && "600" !in decision.toString())
+    }
 
     @Test
     fun `without rules nothing is blocked`() {

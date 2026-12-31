@@ -35,7 +35,7 @@ class MonitorService : Service() {
         couto.trebello.syncSoon()
     }
     private val screenOffReceiver = receiver {
-        couto.monitor.save()
+        couto.monitor.screenTurnedOff()
         couto.trebello.screenTurnedOff()
         couto.updateSoon()
     }
@@ -105,9 +105,9 @@ class MonitorService : Service() {
 
     private fun ownPermissions(): List<String> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.POST_NOTIFICATIONS)
+            listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.CALL_PHONE, Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            listOf(Manifest.permission.READ_PHONE_STATE)
+            listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.CALL_PHONE)
         }
 
     private fun registerReceivers() {

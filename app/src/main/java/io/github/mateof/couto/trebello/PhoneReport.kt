@@ -127,6 +127,7 @@ private fun screen(snapshot: DeviceSnapshot): JSONObject {
     val decision = snapshot.decision
     val reason = decision.screenLock.takeIf { snapshot.isScreenLocked }
     return when {
+        reason is ScreenLockReason.ByLostMode -> screen("perdido", null).put("id", reason.lostMode.id)
         reason is ScreenLockReason.ByOrder -> screen("orden", reason.order.until)
         reason is ScreenLockReason.BySchedule -> {
             val mode = if (reason.window.schedule.kind == ScheduleKind.SCHOOL) "escuela" else "descanso"

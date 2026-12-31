@@ -11,37 +11,77 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import io.github.mateof.couto.ProtectedActivity
 import io.github.mateof.couto.couto
+import io.github.mateof.couto.engine.ScreenLockReason
 import io.github.mateof.couto.monitor.MonitorService
 import io.github.mateof.couto.ui.child.LockScreen
+import io.github.mateof.couto.ui.child.LostModeScreen
 import io.github.mateof.couto.ui.child.locationNotices
 import io.github.mateof.couto.ui.parent.AdminUnlockFlow
+import io.github.mateof.couto.ui.parent.LostModeExit
 import io.github.mateof.couto.ui.theme.CoutoTheme
+import java.time.Duration
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 private const val CALL_CHECK_MILLIS = 1_000L
+private val quietForPin = Duration.ofMinutes(1)
+val quietForEmergencies: Duration = Duration.ofMinutes(2)
 
 class LockActivity : ProtectedActivity() {
     private val currentCall by lazy { CurrentCall(this) }
+    private val familyCall by lazy { FamilyCall(this) }
     private var isUnlocking by mutableStateOf(false)
     private var isInCall by mutableStateOf(false)
+    private var canCallFamily by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         MonitorService.startIfDeviceOwner(this)
+        lifecycleScope.launch { couto.store.state.map { it.lostMode?.id }.distinctUntilChanged().collect(::lostModeChanged) }
         setContent { CoutoTheme { Content() } }
     }
 
     override fun onResume() {
         super.onResume()
+        couto.alarm.endQuiet()
         if (ScreenLock(this).isActive) enterLockTask() else finishAndRemoveTask()
     }
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) isUnlocking = false
+        if (!isChangingConfigurations && isUnlocking) stopUnlocking()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (isUnlocking) couto.alarm.quietFor(quietForPin)
+    }
+
+    private fun lostModeChanged(id: String?) {
+        isUnlocking = false
+        setShowWhenLocked(id != null)
+        setTurnScreenOn(id != null)
+    }
+
+    private fun startUnlocking() {
+        isUnlocking = true
+        couto.alarm.quietFor(quietForPin)
+    }
+
+    private fun stopUnlocking() {
+        isUnlocking = false
+        couto.alarm.endQuiet()
+    }
+
+    private fun callEmergencies() {
+        couto.alarm.quietFor(quietForEmergencies)
+        EmergencyDialer.open(this)
     }
 
     @Composable
@@ -51,13 +91,29 @@ class LockActivity : ProtectedActivity() {
         LaunchedEffect(Unit) {
             while (true) {
                 isInCall = currentCall.isActive()
+                canCallFamily = familyCall.isPossible()
                 delay(CALL_CHECK_MILLIS)
             }
         }
-        BackHandler { isUnlocking = false }
+        BackHandler(onBack = ::stopUnlocking)
         val decision = snapshot?.decision
+        val lostMode = (decision?.screenLock as? ScreenLockReason.ByLostMode)?.lostMode
+        val onEmergencyCall = ::callEmergencies.takeIf { EmergencyDialer.canOpen(this) }
+        if (lostMode != null) {
+            if (isUnlocking) return LostModeExit(lostMode, onType = ::onUserInteraction, onClose = ::stopUnlocking)
+            LostModeScreen(
+                lostMode = lostMode,
+                isTracked = location.isTracked,
+                isInCall = isInCall,
+                onReturnToCall = currentCall::show,
+                onCallFamily = familyCall::start.takeIf { canCallFamily },
+                onEmergencyCall = onEmergencyCall,
+                onUnlock = ::startUnlocking,
+            )
+            return
+        }
         if (isUnlocking && decision != null) {
-            AdminUnlockFlow(decision.inForce) { isUnlocking = false }
+            AdminUnlockFlow(decision.inForce, onClose = ::stopUnlocking)
             return
         }
         LockScreen(
@@ -67,8 +123,8 @@ class LockActivity : ProtectedActivity() {
             isInCall = isInCall,
             onOpenApp = couto.catalog::open,
             onReturnToCall = currentCall::show,
-            onEmergencyCall = { EmergencyDialer.open(this) }.takeIf { EmergencyDialer.canOpen(this) },
-            onUnlock = { isUnlocking = true },
+            onEmergencyCall = onEmergencyCall,
+            onUnlock = ::startUnlocking,
         )
     }
 

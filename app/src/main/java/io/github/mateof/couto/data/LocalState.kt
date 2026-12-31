@@ -4,9 +4,11 @@ import io.github.mateof.couto.engine.AdminUnlock
 import io.github.mateof.couto.engine.AppInventory
 import io.github.mateof.couto.engine.ExtraTime
 import io.github.mateof.couto.engine.LockOrder
+import io.github.mateof.couto.engine.LostMode
 import io.github.mateof.couto.engine.RuleSet
 import io.github.mateof.couto.engine.TimeGrant
 import io.github.mateof.couto.engine.Tracking
+import io.github.mateof.couto.engine.usualTrackInterval
 import io.github.mateof.couto.engine.with
 import java.time.Duration
 import java.time.Instant
@@ -55,7 +57,20 @@ data class LocalState(
     val locatedAt: Instant? = null,
     val locatedSeenAt: Instant? = null,
     val isLocationBorrowed: Boolean = false,
+    val lostMode: LostMode? = null,
+    val openedLostModes: Set<String> = emptySet(),
+    val alarmVolumeBefore: Int? = null,
 ) {
+    val trackingInForce: Tracking?
+        get() = if (lostMode == null) {
+            tracking
+        } else {
+            Tracking(tracking?.id ?: lostMode.id, minOf(tracking?.every ?: usualTrackInterval, usualTrackInterval))
+        }
+
+    fun openingLostMode(id: String): LocalState =
+        copy(lostMode = lostMode?.takeUnless { it.id == id }, openedLostModes = openedLostModes + id)
+
     fun inventoryOver(installed: Set<String>): AppInventory =
         if (areRulesLost && inventory == AppInventory()) AppInventory(known = installed) else inventory
 
