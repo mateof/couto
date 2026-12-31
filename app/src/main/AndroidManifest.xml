@@ -79,10 +79,26 @@
             android:launchMode="singleTask"
             android:taskAffinity="" />
 
+        <activity
+            android:name=".lockedboot.LostBeforeUnlockActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|smallestScreenSize|density"
+            android:directBootAware="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="" />
+
         <service
             android:name=".location.LocationService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <service
+            android:name=".lockedboot.LockedBootService"
+            android:directBootAware="true"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            tools:ignore="ForegroundServicePermission" />
 
         <service
             android:name=".monitor.WatchdogJob"
@@ -109,6 +125,15 @@
                 android:resource="@xml/device_admin" />
             <intent-filter>
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".lockedboot.LockedBootReceiver"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
 

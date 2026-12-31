@@ -92,7 +92,9 @@ Para cuando no aparece o lo han robado. Al activarlo en Trebello, el móvil mues
 - El mensaje y el teléfono se borran del móvil al terminar. También al liberarlo o si Trebello lo desvincula.
 - Sin conexión no se entera hasta que la recupere. Una vez activado, sigue sin conexión y después de reiniciar.
 - El mensaje y el teléfono salen también en la pantalla de bloqueo de Android, donde pueden turnarse con otros avisos.
-- **Si tiene PIN o patrón de Android, tras reiniciarse no suena ni se ve hasta que alguien lo escriba.** También se puede apagar desde el menú de encendido.
+- Se puede apagar desde el menú de encendido. Al encenderlo vuelve a sonar y a mostrar el mensaje, aunque tenga PIN o patrón de Android y nadie lo haya escrito.
+- **Hasta que se desbloquea Android, no anota el recorrido ni se entera de lo que cambies en Trebello.** Tampoco sirve el PIN de Couto: toca «Desbloquear el móvil» (en una tablet, «Desbloquear la tablet») y escribe el de Android. Después sale la pantalla normal, donde ya se puede quitar.
+- El botón de inicio lleva al bloqueo de Android. Sigue sonando, y el mensaje vuelve al apagar y encender la pantalla.
 
 ## Desbloquear sin conexión
 

@@ -76,6 +76,7 @@ class DebugCommandService : Service() {
             "update-soon" -> couto.updateSoon()
             "update-status" -> couto.updater?.status?.value
             "update-crash" -> (application as DebugCoutoApp).crashingVersion = intent.getIntExtra("versionCode", 0)
+            "locked-crash" -> (application as DebugCoutoApp).crashesBeforeUnlock = intent.getIntExtra("count", 1)
             "crash" -> handler.post { error("Crash requested over adb") }
             else -> "unknown command"
         }

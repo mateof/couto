@@ -10,12 +10,15 @@ import kotlin.system.exitProcess
 import org.json.JSONArray
 import org.json.JSONObject
 
+private const val CRASHES_TO_RELEASE = 3
+
 class CrashGuard(
     storage: Storage,
     private val version: Int,
     private val now: () -> Long,
     private val releaseLock: () -> Unit,
     private val reportRepeatedFailures: () -> Unit,
+    private val crashesToRelease: Int = CRASHES_TO_RELEASE,
 ) {
     private val file = storage.file("crashes.json", Format(Crashes::toJson, JSONObject::toCrashes, migrations = listOf(::withoutLatest)))
     private val crashes by lazy { CurrentCrashes(file.read().valueOrNull()?.takeIf { it.version == version } ?: Crashes(version = version)) }
@@ -36,7 +39,7 @@ class CrashGuard(
 
     fun record() {
         val moment = now()
-        crashes.value = crashes.value.afterCrash(moment)
+        crashes.value = crashes.value.afterCrash(moment, crashesToRelease)
         val isReleased = crashes.value.releasedAtMillis == moment
         if (isReleased) releaseLock()
         val isCounted = file.save(crashes.value)
@@ -66,10 +69,10 @@ data class Crashes(
     val latestMillis: List<Long> = emptyList(),
     val version: Int? = null,
 ) {
-    fun afterCrash(now: Long): Crashes {
+    fun afterCrash(now: Long, crashesToRelease: Int = CRASHES_TO_RELEASE): Crashes {
         val recent = recentMillis.filter { now - it in 0..WINDOW_MILLIS } + now
         val latest = (latestMillis + now).takeLast(CRASHES_TO_FAIL)
-        return if (recent.size >= CRASHES_TO_RELEASE) {
+        return if (recent.size >= crashesToRelease) {
             Crashes(releasedAtMillis = now, latestMillis = latest, version = version)
         } else {
             copy(recentMillis = recent, latestMillis = latest)
@@ -83,7 +86,6 @@ data class Crashes(
         latestMillis.size == CRASHES_TO_FAIL && latestMillis.all { now - it in 0 until FAILING_MILLIS }
 
     private companion object {
-        const val CRASHES_TO_RELEASE = 3
         const val CRASHES_TO_FAIL = 2
         val WINDOW_MILLIS = Duration.ofMinutes(5).toMillis()
         val RELEASED_MILLIS = Duration.ofMinutes(30).toMillis()

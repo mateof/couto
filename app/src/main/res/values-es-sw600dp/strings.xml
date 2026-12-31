@@ -10,5 +10,6 @@
     <string name="lock_until">Podrás volver a usarla a las %1$s.</string>
     <string name="schedule_until">Podrás volver a usarla a las %1$s.</string>
     <string name="lost_title">Esta tablet se ha perdido</string>
+    <string name="unlock_device">Desbloquear la tablet</string>
     <string name="lock_rules_lost">Couto no ha podido leer sus reglas. Una persona adulta tiene que desbloquear la tablet con el PIN y volver a crearlas.</string>
 </resources>

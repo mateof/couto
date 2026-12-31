@@ -126,6 +126,7 @@
     <string name="unlock_for">Durante %1$s</string>
     <string name="unlock_until_next">Ata o próximo horario</string>
     <string name="unlock_as_admin">Desbloquear como administrador</string>
+    <string name="unlock_device">Desbloquear o móbil</string>
     <string name="unlock_until_locked_again">Ata que volva bloquear</string>
     <string name="unlock_without_end">Sen hora de fin</string>
     <string name="unlock_without_end_text">Quita o bloqueo, o horario ou o límite de agora. Os horarios e límites posteriores seguiranse aplicando.</string>

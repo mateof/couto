@@ -40,7 +40,7 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - Couto prevents changing the time in Settings, but it trusts the time received from the network. A network that forges it can bring limits forward or delay them.
 - If the live connection with Trebello is lost, a change can take 1 minute with the screen on and up to 9 with it off, or until it is turned on. If the loss is not noticed right away, about 2 minutes with the screen on and up to 15 with it off.
 - Ringing the phone works in silent mode, but not if Do Not Disturb silences alarms. Trebello shows it as failed. The same happens in lost mode, which shows it in the status.
-- In lost mode the phone can be turned off. Lost mode returns when it is turned on, but if it has an Android PIN it neither rings nor shows until someone enters it.
+- In lost mode the phone can be turned off. When it is turned on it rings and shows the message again, but if it has an Android PIN it neither records the route nor receives changes from Trebello until someone enters it. This has not been tested on a real device.
 - Location depends on the sensors of the device. A tablet without GPS only has the one from the network, which can be hundreds of meters off or missing. Inside a building it can take long or not arrive.
 - With the screen off and the phone still, the route checks the position every 5 minutes. When it starts moving, those first minutes can be missing.
 - The route has not been tried on a real device: neither the battery it uses nor whether the battery savers of each brand stop it is known.
@@ -102,6 +102,7 @@ adb shell am broadcast -a lock -n io.github.mateof.couto/.debug.DebugCommandRece
 | `update-crash` | `--ei versionCode 2000`: that version crashes on start. With 0, it stops crashing |
 | `update-check`, `update-now`, `update-soon`, `update-status` | |
 | `rules-clear`, `lock`, `unlock`, `release`, `release-status`, `crash` | |
+| `locked-crash` | `--ei count 2`: fails that many times before the first unlock, 8 seconds after each start |
 | `break-speaker` | Simulates that the alarm cannot sound. With `--ez isBroken false`, it stops simulating |
 | `refuse-resume` | `--es app package`: simulates that Android does not resume it. Without parameters, it stops simulating |
 | `abandon` | Stops being the administrator without undoing anything. For testing only |

@@ -1,7 +1,9 @@
 package io.github.mateof.couto.debug
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Network
+import android.os.Handler
 import io.github.mateof.couto.CoutoApp
 import io.github.mateof.couto.alarm.AlarmSpeaker
 import io.github.mateof.couto.policy.AppSuspender
@@ -25,8 +27,24 @@ class DebugCoutoApp : CoutoApp() {
         get() = updateTests.getInt("crashing", 0)
         set(versionCode) = updateTests.edit().putInt("crashing", versionCode).apply()
 
+    private val lockedTests by lazy { createDeviceProtectedStorageContext().getSharedPreferences("locked-tests", Context.MODE_PRIVATE) }
+
+    var crashesBeforeUnlock: Int
+        get() = lockedTests.getInt("crashes", 0)
+        @SuppressLint("ApplySharedPref")
+        set(count) {
+            lockedTests.edit().putInt("crashes", count).commit()
+        }
+
     override fun onCreate() {
         super.onCreate()
+        if (isUnlocked || crashesBeforeUnlock == 0) return
+        crashesBeforeUnlock--
+        Handler(mainLooper).postDelayed({ error("Crash before the first unlock requested over adb") }, 8_000)
+    }
+
+    override fun startFully() {
+        super.startFully()
         val installed = packageManager.getPackageInfo(packageName, 0).longVersionCode
         if (installed == crashingVersion.toLong()) error("Crash on start requested over adb")
     }

@@ -40,7 +40,7 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Couto impide cambiar la hora en los Ajustes, pero confía en la hora que recibe de la red. Una red que la falsifique puede adelantar o retrasar los límites.
 - Si se corta la conexión en directo con Trebello, un cambio puede tardar 1 minuto con la pantalla encendida y hasta 9 apagada, o hasta que se encienda. Si el corte no se nota al momento, unos 2 minutos con la pantalla encendida y hasta 15 apagada.
 - Hacer sonar el móvil funciona en silencio, pero no si «No molestar» silencia las alarmas. Trebello lo indica como fallo. Lo mismo pasa con el modo perdido, que lo indica en el estado.
-- En modo perdido se puede apagar el móvil. Al encenderlo vuelve, pero si tiene PIN de Android no suena ni se ve hasta que alguien lo escriba.
+- En modo perdido se puede apagar el móvil. Al encenderlo vuelve a sonar y a mostrar el mensaje, pero si tiene PIN de Android no anota el recorrido ni recibe cambios de Trebello hasta que alguien lo escriba. No está probado en un aparato real.
 - La ubicación depende de los sensores del aparato. Una tableta sin GPS solo tiene la de la red, que falla en cientos de metros o no existe. Dentro de un edificio puede tardar o no llegar.
 - Con la pantalla apagada y el móvil quieto, el recorrido mira la posición cada 5 minutos. Al empezar a moverse puede perder esos primeros minutos.
 - El recorrido no está probado en un aparato real: no se conoce cuánta batería gasta ni si los ahorros de batería de cada marca lo cortan.
@@ -102,6 +102,7 @@ adb shell am broadcast -a lock -n io.github.mateof.couto/.debug.DebugCommandRece
 | `update-crash` | `--ei versionCode 2000`: esa versión falla al arrancar. Con 0, deja de fallar |
 | `update-check`, `update-now`, `update-soon`, `update-status` | |
 | `rules-clear`, `lock`, `unlock`, `release`, `release-status`, `crash` | |
+| `locked-crash` | `--ei count 2`: falla esas veces antes del primer desbloqueo, 8 segundos después de cada arranque |
 | `break-speaker` | Simula que la alarma no puede sonar. Con `--ez isBroken false`, deja de simularlo |
 | `refuse-resume` | `--es app paquete`: simula que Android no la reactiva. Sin parámetros, deja de simularlo |
 | `abandon` | Deja de ser administrador sin deshacer nada. Solo para pruebas |

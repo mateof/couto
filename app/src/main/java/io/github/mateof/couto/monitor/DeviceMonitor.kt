@@ -145,6 +145,7 @@ class DeviceMonitor(private val app: CoutoApp, private val crashGuard: CrashGuar
         meter.saveIfDue()
         report(decision, change, measured.hasAccess)
         app.storage.saveUnsaved()
+        app.lockedBoot.data.saveUnsaved()
         attempt { app.location.refresh(app.trebello.trackingInEffect()) }
         attempt(app.trebello::phoneChanged)
         return delayUntilNext(decision, now)

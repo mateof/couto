@@ -1,9 +1,14 @@
 package io.github.mateof.couto
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.Network
+import android.os.Process
 import android.os.SystemClock
+import android.os.UserManager
 import android.provider.Settings
 import android.util.Log
 import io.github.mateof.couto.admin.DeviceOwner
@@ -18,6 +23,7 @@ import io.github.mateof.couto.data.ReleaseReport
 import io.github.mateof.couto.data.ReleaseStatus
 import io.github.mateof.couto.data.StateStore
 import io.github.mateof.couto.data.Storage
+import io.github.mateof.couto.data.credentialStorage
 import io.github.mateof.couto.data.statusAfterInterruption
 import io.github.mateof.couto.data.suspendedApps
 import io.github.mateof.couto.data.valueOrNull
@@ -29,6 +35,8 @@ import io.github.mateof.couto.location.LocationSource
 import io.github.mateof.couto.location.TrackLog
 import io.github.mateof.couto.lock.CurrentCall
 import io.github.mateof.couto.lock.ScreenLock
+import io.github.mateof.couto.lockedboot.LockedBoot
+import io.github.mateof.couto.lockedboot.keptForLockedBoot
 import io.github.mateof.couto.monitor.CrashGuard
 import io.github.mateof.couto.monitor.DeviceMonitor
 import io.github.mateof.couto.monitor.TimeSource
@@ -69,13 +77,24 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 open class CoutoApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val time by lazy { TimeSource() }
-    val storage by lazy { Storage(filesDir, noBackupFilesDir) }
-    val store by lazy { StateStore(storage, wasSetUp = BaseRestrictions(this)::areApplied) }
+    val storage by lazy { credentialStorage(filesDir, noBackupFilesDir, isUnlocked) }
+    val lockedBoot by lazy {
+        val storage = createDeviceProtectedStorageContext().run { Storage(filesDir, noBackupFilesDir) }
+        LockedBoot(this, storage, createSpeaker(), scope)
+    }
+    val store by lazy {
+        StateStore(storage, wasSetUp = BaseRestrictions(this)::areApplied).also {
+            lockedBoot.stop()
+            lockedBoot.data.giveBackTo(it)
+        }
+    }
     val notices by lazy { NoticeLog(storage, onAdded = { trebello.noticed(it) }, now = time::instant) }
     val releaseReport by lazy { ReleaseReport(storage) }
     val catalog by lazy { AppCatalog(this) }
@@ -149,14 +168,35 @@ open class CoutoApp : Application() {
         )
     }
 
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = userUnlocked()
+    }
+    private var hasStartedFully = false
+
+    val isUnlocked: Boolean
+        get() = getSystemService(UserManager::class.java).isUserUnlocked
+
     override fun onCreate() {
         super.onCreate()
+        registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_UNLOCKED))
+        if (isUnlocked) startFully() else lockedBoot.crashGuard.install()
+    }
+
+    fun userUnlocked() {
+        if (hasStartedFully) return
+        if (crashGuard.isFailing()) Process.killProcess(Process.myPid()) else startFully()
+    }
+
+    protected open fun startFully() {
+        hasStartedFully = true
+        unregisterReceiver(unlockReceiver)
         crashGuard.install()
         if (crashGuard.isFailing()) waitForRescue(scope) { updating(it) }
         if (releaseReport.wasInterrupted) recoverInterruptedRelease()
         scope.launch { trebello.run() }
         scope.launch { alarm.run() }
         updateSoon()
+        scope.launch { store.state.map { it.keptForLockedBoot() }.distinctUntilChanged().collect(lockedBoot.data::keep) }
     }
 
     fun updateSoon() {
@@ -182,6 +222,7 @@ open class CoutoApp : Application() {
         updater?.forget()
         store.clear()
         storage.clear()
+        lockedBoot.data.forget()
     }
 
     private fun recoverInterruptedRelease() {

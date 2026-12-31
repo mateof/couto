@@ -7,5 +7,6 @@
     <string name="asked_location_line">Your family has asked where this tablet is: %1$s</string>
     <string name="lock_title">This tablet is paused</string>
     <string name="lost_title">This tablet is lost</string>
+    <string name="unlock_device">Unlock the tablet</string>
     <string name="lock_rules_lost">Couto could not read its rules. An adult has to unlock the tablet with the PIN and create them again.</string>
 </resources>

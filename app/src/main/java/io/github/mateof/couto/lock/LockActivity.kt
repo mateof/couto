@@ -11,8 +11,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import io.github.mateof.couto.ProtectedActivity
+import io.github.mateof.couto.R
 import io.github.mateof.couto.couto
 import io.github.mateof.couto.engine.ScreenLockReason
 import io.github.mateof.couto.monitor.MonitorService
@@ -28,8 +30,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-private const val CALL_CHECK_MILLIS = 1_000L
-private val quietForPin = Duration.ofMinutes(1)
+const val CALL_CHECK_MILLIS = 1_000L
+val quietForPin: Duration = Duration.ofMinutes(1)
 val quietForEmergencies: Duration = Duration.ofMinutes(2)
 
 class LockActivity : ProtectedActivity() {
@@ -105,6 +107,7 @@ class LockActivity : ProtectedActivity() {
                 lostMode = lostMode,
                 isTracked = location.isTracked,
                 isInCall = isInCall,
+                unlockText = stringResource(R.string.unlock_as_admin),
                 onReturnToCall = currentCall::show,
                 onCallFamily = familyCall::start.takeIf { canCallFamily },
                 onEmergencyCall = onEmergencyCall,

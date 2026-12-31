@@ -84,7 +84,7 @@ class MonitorService : Service() {
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
-            notification(),
+            notification(this),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
         )
         couto.monitor.evaluateSoon()
@@ -136,29 +136,6 @@ class MonitorService : Service() {
         override fun onReceive(context: Context, intent: Intent) = action()
     }
 
-    private fun notification(): Notification {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            getString(R.string.monitor_channel),
-            NotificationManager.IMPORTANCE_LOW,
-        )
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.monitor_title))
-            .setContentText(getString(R.string.monitor_text))
-            .setContentIntent(openApp())
-            .setOngoing(true)
-            .build()
-    }
-
-    private fun openApp(): PendingIntent = PendingIntent.getActivity(
-        this,
-        0,
-        Intent(this, MainActivity::class.java),
-        PendingIntent.FLAG_IMMUTABLE,
-    )
-
     companion object {
         private const val CHANNEL_ID = "monitor"
         private const val NOTIFICATION_ID = 1
@@ -171,5 +148,28 @@ class MonitorService : Service() {
         fun stop(context: Context) {
             context.stopService(Intent(context, MonitorService::class.java))
         }
+
+        fun notification(context: Context): Notification {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.monitor_channel),
+                NotificationManager.IMPORTANCE_LOW,
+            )
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            return NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.monitor_title))
+                .setContentText(context.getString(R.string.monitor_text))
+                .setContentIntent(openApp(context))
+                .setOngoing(true)
+                .build()
+        }
+
+        private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 }

@@ -127,6 +127,7 @@
     <string name="unlock_for">For %1$s</string>
     <string name="unlock_until_next">Until the next schedule</string>
     <string name="unlock_as_admin">Unlock as administrator</string>
+    <string name="unlock_device">Unlock the phone</string>
     <string name="unlock_until_locked_again">Until I lock it again</string>
     <string name="unlock_without_end">Without an end time</string>
     <string name="unlock_without_end_text">Removes the current lock, schedule or limit. Later schedules and limits will still apply.</string>
