@@ -36,6 +36,7 @@ class TestUpdatePhone(private val server: FakeServer) : UpdatePhone {
     var isUnmetered = true
     var isConnected = true
     var isInCall = false
+    var isLost = false
     var isInteractive = false
     var rejection: Throwable? = null
     var clockFailure: Throwable? = null
@@ -69,7 +70,7 @@ class TestUpdatePhone(private val server: FakeServer) : UpdatePhone {
         return if (parts.size < 3) null else ApkIdentity(parts[0], parts[1].toLong(), setOf(parts[2]))
     }
 
-    override fun reasonToWait(trigger: UpdateTrigger) = reasonToWait(trigger, isInCall, isInteractive)
+    override fun reasonToWait(trigger: UpdateTrigger) = reasonToWait(trigger, isLost, isInCall, isInteractive)
 
     override fun prepareInstall(apk: File): Int {
         rejection?.let { throw it }
@@ -769,6 +770,55 @@ class UpdaterTest {
         automatic()
 
         assertEquals(2, phone.installs.size)
+    }
+
+    @Test
+    fun `in lost mode nothing is downloaded and the update goes on when it ends`() {
+        phone.isLost = true
+        server.answer(announcement())
+
+        automatic()
+        assertEquals(WaitReason.LOST_MODE, updater.status.value.waiting)
+        server.answer(announcement())
+        assertEquals(UpdateOutcome.Waiting(WaitReason.LOST_MODE), byParent())
+        assertTrue(phone.requested.none { it.path.endsWith(".apk") })
+
+        phone.isLost = false
+        server.answer(Answer(200, apk()))
+        automatic()
+        assertEquals(listOf(apk()), phone.installs)
+    }
+
+    @Test
+    fun `lost mode activated during the download stops the installation`() {
+        publish()
+        phone.onIdentify = { phone.isLost = true }
+
+        assertEquals(UpdateOutcome.Waiting(WaitReason.LOST_MODE), byParent())
+
+        assertEquals(emptyList<String>(), phone.installs)
+    }
+
+    @Test
+    fun `a version that crashes is rescued also in lost mode`() {
+        phone.isLost = true
+        publish()
+
+        runBlocking { updater.rescue() }
+
+        assertEquals(listOf(apk()), phone.installs)
+    }
+
+    @Test
+    fun `updating to the end waits for the answer of Android and gives its reason`() = runBlocking {
+        publish()
+        val outcome = async(Dispatchers.Default) { updater.updateToTheEnd() }
+        withTimeout(5_000) { while (updater.status.value.record.installing == null) delay(5) }
+        assertTrue(outcome.isActive)
+
+        updater.installFinished(phone.sessions.single(), PackageInstaller.STATUS_FAILURE_BLOCKED)
+
+        assertEquals(UpdateOutcome.Failed(UpdateProblem.BLOCKED), withTimeout(5_000) { outcome.await() })
     }
 
     @Test

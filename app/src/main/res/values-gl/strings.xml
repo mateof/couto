@@ -357,6 +357,7 @@
     <string name="update_waiting_network">Descargarase cunha rede sen límite de datos, ou con calquera se pasan 3 días sen ela.</string>
     <string name="update_waiting_call">Hai unha chamada en curso. Instalarase despois, coa pantalla apagada.</string>
     <string name="update_waiting_screen">Xa está descargada. Instalarase coa pantalla apagada.</string>
+    <string name="update_waiting_lost">Couto non se actualiza en modo perdido. Farao cando remate.</string>
     <string name="update_unexpected">GitHub non respondeu como se agardaba. Volverase intentar.</string>
     <string name="update_no_space">Non hai espazo libre abondo. Borra algo e volve intentalo.</string>
     <string name="update_damaged">O ficheiro descargado non é o que se anunciou. Borrouse sen instalalo.</string>

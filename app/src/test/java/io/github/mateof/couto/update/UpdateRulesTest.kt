@@ -17,15 +17,23 @@ class UpdateRulesTest {
 
     @Test
     fun `an automatic update waits for the screen to turn off and one asked by a parent does not`() {
-        assertEquals(WaitReason.SCREEN_ON, reasonToWait(UpdateTrigger.AUTOMATIC, isInCall = false, isInteractive = true))
-        assertNull(reasonToWait(UpdateTrigger.AUTOMATIC, isInCall = false, isInteractive = false))
-        assertNull(reasonToWait(UpdateTrigger.PARENT, isInCall = false, isInteractive = true))
+        assertEquals(WaitReason.SCREEN_ON, reasonToWait(UpdateTrigger.AUTOMATIC, isLost = false, isInCall = false, isInteractive = true))
+        assertNull(reasonToWait(UpdateTrigger.AUTOMATIC, isLost = false, isInCall = false, isInteractive = false))
+        assertNull(reasonToWait(UpdateTrigger.PARENT, isLost = false, isInCall = false, isInteractive = true))
+    }
+
+    @Test
+    fun `lost mode stops every update except the rescue`() {
+        assertEquals(WaitReason.LOST_MODE, reasonToWait(UpdateTrigger.AUTOMATIC, isLost = true, isInCall = false, isInteractive = false))
+        assertEquals(WaitReason.LOST_MODE, reasonToWait(UpdateTrigger.PARENT, isLost = true, isInCall = true, isInteractive = true))
+        assertNull(reasonToWait(UpdateTrigger.RESCUE, isLost = true, isInCall = false, isInteractive = true))
+        assertEquals(WaitReason.CALL, reasonToWait(UpdateTrigger.RESCUE, isLost = true, isInCall = true, isInteractive = true))
     }
 
     @Test
     fun `a call makes every update wait`() = UpdateTrigger.entries.forEach {
-        assertEquals(WaitReason.CALL, reasonToWait(it, isInCall = true, isInteractive = false))
-        assertEquals(WaitReason.CALL, reasonToWait(it, isInCall = true, isInteractive = true))
+        assertEquals(WaitReason.CALL, reasonToWait(it, isLost = false, isInCall = true, isInteractive = false))
+        assertEquals(WaitReason.CALL, reasonToWait(it, isLost = false, isInCall = true, isInteractive = true))
     }
 
     @Test

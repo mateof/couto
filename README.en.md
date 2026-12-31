@@ -17,7 +17,7 @@ Parental controls for Android that the family manages from [Trebello](docs/PRIVA
 - A parent panel on the phone, with a 6 to 12 digit PIN and a recovery code. Five failed attempts leave an alert and force a wait of 1 hour at most.
 - Links to Trebello with a QR or a code. It receives limits, schedules, locks and approved extra time from there, and keeps the last ones offline.
 - Sends status, daily usage, installed apps and alerts to Trebello. Offline, it keeps them and sends them later. Details in [docs/PRIVACY.md](docs/PRIVACY.md#qué-se-envía-a-trebello) (in Spanish).
-- Changes made in Trebello arrive in seconds. It also accepts four orders: tell where the phone is, ring it, send its status and release it. The panel has no buttons for them yet.
+- Changes made in Trebello arrive in seconds. It also accepts five orders: tell where the phone is, ring it, send its status, update Couto and release it. The panel has no buttons for them yet.
 - Follows the route of the phone if it is turned on in Trebello, also offline. The person using it always sees it: a permanent notification and a card on the home screen. During a lock or a limit, the screen itself says so. The phone keeps 7 days. The panel has no button to turn it on yet.
 - Lost mode: shows your message and phone number, rings even in silent mode and records the route until you turn it off from Trebello or with the PIN. The panel has no button to turn it on yet.
 - The person using the phone can ask for more time and see the answer.

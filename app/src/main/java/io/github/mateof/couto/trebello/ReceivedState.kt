@@ -19,7 +19,7 @@ import org.json.JSONObject
 private const val DEVICES = "dispositivos"
 private const val RULES = "reglas"
 private val validSeconds = 60L..86_400L
-private val laterOrders = setOf("desinstalar", "actualizar")
+private val laterOrders = setOf("desinstalar")
 private val trackSeconds = 30L..3_600L
 private const val LONGEST_MESSAGE = 200
 private const val LONGEST_PHONE = 20
@@ -46,6 +46,7 @@ enum class OrderType(val key: String, val lifetime: Duration) {
     REPORT("informar", Duration.ofMinutes(10)),
     LOCATE("ubicar", Duration.ofMinutes(10)),
     RELEASE("liberar", Duration.ofDays(1)),
+    UPDATE("actualizar", Duration.ofDays(1)),
 }
 
 data class ReceivedOrder(

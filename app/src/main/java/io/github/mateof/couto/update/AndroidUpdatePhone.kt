@@ -50,8 +50,12 @@ class AndroidUpdatePhone(private val app: CoutoApp) : UpdatePhone {
     override fun identityOf(apk: File): ApkIdentity? =
         packages.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES)?.let(::identityFrom)
 
-    override fun reasonToWait(trigger: UpdateTrigger): WaitReason? =
-        reasonToWait(trigger, isInCall = currentCall.isActive(), isInteractive = power.isInteractive)
+    override fun reasonToWait(trigger: UpdateTrigger): WaitReason? = reasonToWait(
+        trigger = trigger,
+        isLost = trigger != UpdateTrigger.RESCUE && app.store.state.value.lostMode != null,
+        isInCall = currentCall.isActive(),
+        isInteractive = power.isInteractive,
+    )
 
     override fun prepareInstall(apk: File): Int {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {

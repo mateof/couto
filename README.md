@@ -17,7 +17,7 @@ Control parental para Android que la familia gestiona desde [Trebello](docs/PRIV
 - Panel para padres en el propio móvil, con PIN de 6 a 12 cifras y código de recuperación. Cinco intentos fallidos dejan un aviso y obligan a esperar, como mucho 1 hora.
 - Se vincula con Trebello con un QR o un código. Recibe de allí los límites, los horarios, el bloqueo y el tiempo extra aprobado, y conserva los últimos sin conexión.
 - Envía a Trebello el estado, el uso diario, las aplicaciones instaladas y los avisos. Sin conexión, los guarda y los envía al volver. El detalle está en [docs/PRIVACY.md](docs/PRIVACY.md#qué-se-envía-a-trebello).
-- Los cambios hechos en Trebello llegan en segundos. También acepta cuatro órdenes: decir dónde está el móvil, hacerlo sonar, enviar su estado y liberarlo. El panel aún no tiene botones para ellas.
+- Los cambios hechos en Trebello llegan en segundos. También acepta cinco órdenes: decir dónde está el móvil, hacerlo sonar, enviar su estado, actualizar Couto y liberarlo. El panel aún no tiene botones para ellas.
 - Sigue el recorrido del móvil si se activa en Trebello, también sin conexión. Quien lo usa lo ve siempre: notificación permanente y tarjeta en el inicio. En un bloqueo o un límite lo dice la propia pantalla. El móvil guarda 7 días. El panel aún no tiene botón para activarlo.
 - Modo perdido: muestra tu mensaje y tu teléfono, suena aunque esté en silencio y anota el recorrido hasta que lo quites desde Trebello o con el PIN. El panel aún no tiene botón para activarlo.
 - Quien usa el móvil puede pedir más tiempo y ver la respuesta.

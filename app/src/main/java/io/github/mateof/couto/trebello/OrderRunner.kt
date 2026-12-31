@@ -12,6 +12,9 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -20,7 +23,7 @@ private const val RESULT = "resultado"
 private val positionsAreKept = Duration.ofDays(7)
 private val longestTrip = Duration.ofMinutes(10)
 
-private data class OrderRecord(val id: String, val answer: String? = null)
+private data class OrderRecord(val id: String, val answer: String? = null, val updatingFrom: Long? = null)
 
 private data class AcceptedOrder(
     val link: Link,
@@ -49,12 +52,13 @@ class OrderRunner(
     private var records = file.read().valueOrNull().orEmpty()
     private var accepted = emptyList<AcceptedOrder>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val updateTurn = Mutex()
 
     val needsReading: Boolean
         @Synchronized get() = accepted.any { it.needsReading }
 
     init {
-        records.filter { it.answer == null }.forEach { abandon(it.id) }
+        records.filter { it.answer == null }.forEach { if (it.isUpdated()) finish(it.id, answer(problem = null)) else abandon(it.id) }
     }
 
     fun receive(link: Link, received: ReceivedOrders, now: Instant) {
@@ -98,20 +102,24 @@ class OrderRunner(
         wake.trySend(Unit)
     }
 
-    suspend fun run(onAnswered: () -> Unit, deliver: suspend (Link, orderId: String) -> Unit) {
+    suspend fun run(onAnswered: () -> Unit, deliver: suspend (Link, orderId: String) -> Unit): Unit = coroutineScope {
         while (true) {
             val next = takeReady()
-            if (next == null) {
-                wake.receive()
-                continue
+            when {
+                next == null -> wake.receive()
+                next.order.type == OrderType.UPDATE -> launch { carryOut(next, onAnswered, deliver) }
+                else -> carryOut(next, onAnswered, deliver)
             }
-            val answer = answerTo(next, deliver) ?: continue
-            if (find(next.order.id) == null) continue
-            if (!links.whileCurrent(next.link, { it }) { finish(next.order.id, answer) }) {
-                finish(next.order.id, if (answer.has(RESULT)) failed("interrumpida") else answer)
-            }
-            onAnswered()
         }
+    }
+
+    private suspend fun carryOut(next: AcceptedOrder, onAnswered: () -> Unit, deliver: suspend (Link, orderId: String) -> Unit) {
+        val answer = answerTo(next, deliver) ?: return
+        if (find(next.order.id) == null) return
+        if (!links.whileCurrent(next.link, { it }) { finish(next.order.id, answer) }) {
+            finish(next.order.id, if (answer.has(RESULT)) failed("interrumpida") else answer)
+        }
+        onAnswered()
     }
 
     @Synchronized
@@ -153,6 +161,7 @@ class OrderRunner(
             OrderType.RING -> phone.ring()
             OrderType.REPORT -> phone.refreshReport()
             OrderType.LOCATE -> return locate(next)
+            OrderType.UPDATE -> return update(next)
             OrderType.RELEASE -> {
                 val isStarted = phone.release { problem ->
                     finish(next.order.id, answer(problem))
@@ -163,6 +172,17 @@ class OrderRunner(
         }
         links.whileCurrent(next.link, { it }, reports::renew)
         return answer(problem)
+    }
+
+    private suspend fun update(next: AcceptedOrder): JSONObject {
+        if (!updateTurn.tryLock()) return failed("en_curso")
+        try {
+            var isSaved = false
+            links.whileCurrent(next.link, { it }) { isSaved = keep(OrderRecord(next.order.id, updatingFrom = phone.installedVersion)) }
+            return if (isSaved) answer(phone.update()) else failed("sin_guardar")
+        } finally {
+            updateTurn.unlock()
+        }
     }
 
     private suspend fun locate(next: AcceptedOrder): JSONObject = when (val located = phone.locate(track::last)) {
@@ -243,6 +263,8 @@ class OrderRunner(
         return file.save(records)
     }
 
+    private fun OrderRecord.isUpdated() = updatingFrom != null && phone.installedVersion > updatingFrom
+
     private fun answer(problem: String?) =
         if (problem == null) JSONObject().put("estado", "confirmada").put("hechaEn", phone.now().toEpochMilli()) else failed(problem)
 
@@ -251,6 +273,8 @@ class OrderRunner(
     private fun expired() = JSONObject().put("estado", "caducada")
 }
 
-private fun List<OrderRecord>.toJson() = JSONObject().put("orders", JSONArray(map { JSONObject().put("id", it.id).put("answer", it.answer) }))
+private fun List<OrderRecord>.toJson() = JSONObject().put("orders", JSONArray(map { JSONObject().put("id", it.id).put("answer", it.answer).put("updatingFrom", it.updatingFrom) }))
 
-private fun JSONObject.toRecords() = objects("orders").map { OrderRecord(it.getString("id"), it.getOrNull("answer", JSONObject::getString)) }
+private fun JSONObject.toRecords() = objects("orders").map {
+    OrderRecord(it.getString("id"), it.getOrNull("answer", JSONObject::getString), it.getOrNull("updatingFrom", JSONObject::getLong))
+}

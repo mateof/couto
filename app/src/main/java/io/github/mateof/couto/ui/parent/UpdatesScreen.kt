@@ -120,6 +120,7 @@ private fun waitText(reason: WaitReason): Int = when (reason) {
     WaitReason.UNMETERED_NETWORK -> R.string.update_waiting_network
     WaitReason.CALL -> R.string.update_waiting_call
     WaitReason.SCREEN_ON -> R.string.update_waiting_screen
+    WaitReason.LOST_MODE -> R.string.update_waiting_lost
 }
 
 @StringRes

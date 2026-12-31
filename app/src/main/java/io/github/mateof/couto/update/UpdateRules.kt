@@ -6,11 +6,12 @@ import java.time.Instant
 
 enum class UpdateTrigger { AUTOMATIC, PARENT, RESCUE }
 
-enum class WaitReason { UNMETERED_NETWORK, CALL, SCREEN_ON }
+enum class WaitReason { UNMETERED_NETWORK, CALL, SCREEN_ON, LOST_MODE }
 
 data class ApkIdentity(val app: String, val versionCode: Long, val signers: Set<String>)
 
-fun reasonToWait(trigger: UpdateTrigger, isInCall: Boolean, isInteractive: Boolean): WaitReason? = when {
+fun reasonToWait(trigger: UpdateTrigger, isLost: Boolean, isInCall: Boolean, isInteractive: Boolean): WaitReason? = when {
+    trigger != UpdateTrigger.RESCUE && isLost -> WaitReason.LOST_MODE
     isInCall -> WaitReason.CALL
     trigger == UpdateTrigger.AUTOMATIC && isInteractive -> WaitReason.SCREEN_ON
     else -> null

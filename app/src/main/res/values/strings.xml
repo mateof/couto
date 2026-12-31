@@ -358,6 +358,7 @@
     <string name="update_waiting_network">It will be downloaded on a network without a data limit, or on any network after 3 days without one.</string>
     <string name="update_waiting_call">There is a call in progress. It will be installed afterwards, with the screen off.</string>
     <string name="update_waiting_screen">It is already downloaded. It will be installed with the screen off.</string>
+    <string name="update_waiting_lost">Couto is not updated in lost mode. It will be when lost mode ends.</string>
     <string name="update_unexpected">GitHub did not answer as expected. It will be tried again.</string>
     <string name="update_no_space">There is not enough free space. Delete something and try again.</string>
     <string name="update_damaged">The downloaded file is not the announced one. It was deleted without installing it.</string>

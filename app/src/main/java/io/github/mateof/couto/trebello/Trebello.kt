@@ -46,6 +46,8 @@ class Failure(val problem: SyncProblem, val retryAfter: Duration? = null)
 interface PhoneSide {
     val isInteractive: Boolean
 
+    val installedVersion: Long
+
     fun now(): Instant
 
     fun describe(): PhoneDescription
@@ -69,6 +71,8 @@ interface PhoneSide {
     suspend fun refreshReport(): String?
 
     suspend fun locate(lastRecorded: () -> Position?): Located
+
+    suspend fun update(): String?
 
     suspend fun release(onFinished: suspend (problem: String?) -> Unit): Boolean
 

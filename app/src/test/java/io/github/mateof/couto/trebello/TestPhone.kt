@@ -45,6 +45,16 @@ class TestPhone : PhoneSide {
     var time: Instant = Instant.ofEpochMilli(SERVER_TIME)
     var problem: String? = null
     var isReleasing = false
+
+    var onVersionRead: () -> Unit = {}
+
+    @Volatile
+    override var installedVersion = 1000L
+        get() {
+            onVersionRead()
+            return field
+        }
+    var whileUpdating: suspend () -> Unit = {}
     var whileActing: suspend () -> Unit = {}
     var onForgotten: () -> Unit = {}
     val actions = CopyOnWriteArrayList<String>()
@@ -62,6 +72,12 @@ class TestPhone : PhoneSide {
     override suspend fun locate(lastRecorded: () -> Position?): Located {
         act("locate")
         return located
+    }
+
+    override suspend fun update(): String? {
+        actions += "update"
+        whileUpdating()
+        return problem
     }
 
     override suspend fun release(onFinished: suspend (problem: String?) -> Unit): Boolean {

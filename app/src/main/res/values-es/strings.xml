@@ -367,6 +367,7 @@
     <string name="update_waiting_network">Se descargará con una red sin límite de datos, o con cualquiera si pasan 3 días sin ella.</string>
     <string name="update_waiting_call">Hay una llamada en curso. Se instalará después, con la pantalla apagada.</string>
     <string name="update_waiting_screen">Ya está descargada. Se instalará con la pantalla apagada.</string>
+    <string name="update_waiting_lost">Couto no se actualiza en modo perdido. Lo hará cuando termine.</string>
     <string name="update_unexpected">GitHub no ha respondido como se esperaba. Se volverá a intentar.</string>
     <string name="update_no_space">No hay espacio libre suficiente. Borra algo y vuelve a intentarlo.</string>
     <string name="update_damaged">El fichero descargado no es el que se anunció. Se ha borrado sin instalarlo.</string>

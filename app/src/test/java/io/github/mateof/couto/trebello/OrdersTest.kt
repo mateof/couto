@@ -361,6 +361,92 @@ class OrdersTest {
     }
 
     @Test
+    fun `an update that ends with nothing newer is confirmed and one that fails says why`() {
+        receive(order("actualizar"))
+        waitFor("enviada", "confirmada")
+
+        phone.problem = "modo_perdido"
+        receive(order("actualizar", "o2"))
+
+        waitFor("enviada", "fallida", id = "o2")
+        assertEquals("modo_perdido", answers("o2").last().getString("error"))
+    }
+
+    @Test
+    fun `an update that restarts the app is confirmed by the new version and not repeated`() {
+        phone.whileUpdating = { CompletableFuture<Unit>().await() }
+        receive(order("actualizar"))
+        waitUntil { phone.actions == listOf("update") }
+
+        phone.installedVersion = 2000
+        restart()
+        sync()
+
+        waitFor("enviada", "confirmada")
+        assertEquals(SERVER_TIME, answers().last().getLong("hechaEn"))
+        assertEquals(listOf("update"), phone.actions)
+    }
+
+    @Test
+    fun `an update cut before a new version is installed is reported as interrupted`() {
+        phone.whileUpdating = { CompletableFuture<Unit>().await() }
+        receive(order("actualizar"))
+        waitUntil { phone.actions == listOf("update") }
+
+        restart()
+        sync()
+
+        waitFor("enviada", "fallida")
+        assertEquals("interrumpida", answers().last().getString("error"))
+        assertEquals(listOf("update"), phone.actions)
+    }
+
+    @Test
+    fun `another order cut by an update is not taken for done`() {
+        phone.whileActing = { CompletableFuture<Unit>().await() }
+        receive(order("sonar"))
+        waitUntil { phone.actions == listOf("ring") }
+
+        phone.installedVersion = 2000
+        restart()
+        sync()
+
+        waitFor("enviada", "fallida")
+        assertEquals("interrumpida", answers().last().getString("error"))
+    }
+
+    @Test
+    fun `a slow update does not hold the other orders and a second one is not started`() {
+        val updating = CompletableFuture<Unit>()
+        phone.whileUpdating = { updating.await() }
+        receive(order("actualizar"))
+        waitUntil { phone.actions == listOf("update") }
+
+        receive(order("actualizar", status = "enviada"), order("actualizar", "o2"), order("sonar", "o3"))
+
+        waitFor("enviada", "fallida", id = "o2")
+        assertEquals("en_curso", answers("o2").last().getString("error"))
+        waitFor("enviada", "confirmada", id = "o3")
+        assertEquals(listOf("enviada"), statuses())
+        updating.complete(Unit)
+        waitFor("enviada", "confirmada")
+        assertEquals(listOf("update", "ring"), phone.actions)
+    }
+
+    @Test
+    fun `an update is not started when the disk cannot remember which version it started from`() {
+        receive(order("sonar", "before"))
+        waitFor("enviada", "confirmada", id = "before")
+        phone.onVersionRead = { storage.disk.isReadOnly = true }
+
+        receive(order("actualizar"))
+
+        waitFor("enviada", "fallida")
+        assertEquals("sin_guardar", answers().last().getString("error"))
+        assertEquals(listOf("ring"), phone.actions)
+    }
+
+    @Test
     fun `an order that keeps arriving is done once also after restarting and its answer is sent again`() {
         receive(order("sonar"))
         waitFor("enviada", "confirmada")
@@ -776,14 +862,14 @@ class OrdersTest {
             """{"id":"e","updatedAt":$SERVER_TIME,"data":null}""", """{"id":7,"updatedAt":$SERVER_TIME,"data":{"tipo":"liberar"}}""", """{"id":"g","updatedAt":$SERVER_TIME,"data":{"tipo":"liberar","pedidaEn":$SERVER_TIME,"vigencia":600,"estado":"creada"}}""",
             """{"id":"f","data":{"tipo":"liberar","pedidaEn":$SERVER_TIME,"vigencia":600,"estado":"creada"}}""", "null", "[]",
         )
-        val all = state(order("desinstalar", "y"), order("actualizar", "z"), *strange.toTypedArray(), order("sonar"))
+        val all = state(order("desinstalar", "y"), *strange.toTypedArray(), order("sonar"))
         server.answerState = { all }
         sync()
 
         waitUntil { "confirmada" in statuses() }
         assertEquals(setOf("o1"), server.batches.flatMap { it.operations }.filter { it.getString("collection") == ORDERS }.map { it.getString("id") }.toSet())
         assertEquals(listOf("ring"), phone.actions)
-        assertTrue(trebello.status.value.misunderstood.none { "/y" in it || "/z" in it })
+        assertTrue(trebello.status.value.misunderstood.none { "/y" in it })
         assertTrue("ordenes/a: tipo" in trebello.status.value.misunderstood)
     }
 

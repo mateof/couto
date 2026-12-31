@@ -108,6 +108,13 @@ class Updater(
         }
     }
 
+    suspend fun updateToTheEnd(): UpdateOutcome {
+        val outcome = updateNow()
+        if (outcome != UpdateOutcome.Installing) return outcome
+        val ended = withTimeoutOrNull(LONGEST_INSTALL_MILLIS) { status.first { it.record.installing == null } }
+        return UpdateOutcome.Failed(ended?.record?.failed?.problem ?: UpdateProblem.NO_ANSWER)
+    }
+
     suspend fun updateWhenPossible() {
         if (!phone.canInstall || !turn.tryLock()) return
         try {
@@ -245,6 +252,7 @@ class Updater(
         if (!phone.canInstall) return fail(UpdateProblem.NOT_DEVICE_OWNER)
         val failed = record.failed
         if (trigger != UpdateTrigger.PARENT && failed?.canRetry(phone.now()) == false) return UpdateOutcome.Failed(failed.problem)
+        if (phone.reasonToWait(trigger) == WaitReason.LOST_MODE) return wait(WaitReason.LOST_MODE)
         val apk = apkOf(release)
         if (!apk.exists() || problemIn(apk, release) != null) {
             val isUnmeteredOnly = trigger == UpdateTrigger.AUTOMATIC && !record.canUseMeteredNetwork(phone.now())
@@ -328,6 +336,7 @@ class Updater(
     private companion object {
         const val COPIES_WHILE_INSTALLING = 3
         const val FREE_BYTES_TO_LEAVE = 32L * 1024 * 1024
+        const val LONGEST_INSTALL_MILLIS = 10 * 60_000L
         const val LONGEST_STOP_MILLIS = 10_000L
         const val LONGEST_ANSWER_MILLIS = 15_000L
     }

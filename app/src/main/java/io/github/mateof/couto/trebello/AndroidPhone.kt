@@ -87,6 +87,14 @@ class AndroidPhone(private val app: CoutoApp) : PhoneSide {
 
     override suspend fun locate(lastRecorded: () -> Position?): Located = app.location.locate(lastRecorded).also { app.monitor.evaluateSoon() }
 
+    override val installedVersion: Long
+        get() = app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode
+
+    override suspend fun update(): String? {
+        val outcome = app.updating { updateToTheEnd() } ?: return "fallo"
+        return problemOf(outcome)
+    }
+
     override suspend fun release(onFinished: suspend (problem: String?) -> Unit): Boolean {
         val release = ParentControl(app).release { onFinished(problemOf(it)) } ?: return false
         release.join()
