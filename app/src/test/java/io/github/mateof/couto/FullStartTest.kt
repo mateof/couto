@@ -14,7 +14,6 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -39,7 +38,6 @@ class FullStartTest {
 
     private val start = FullStart(
         scope = scope,
-        main = main.asCoroutineDispatcher(),
         isUnlocked = { isUnlocked },
         installGuard = { steps += "guard" },
         isFailing = { isFailing },
@@ -49,7 +47,7 @@ class FullStartTest {
         },
         endLockedBoot = { steps += "end of the locked boot in ${if (isInMain()) "main" else "background"}" },
         startServices = {
-            steps += "services in ${threadName()}"
+            steps += "services in ${if (isInMain()) "main" else threadName().substringBefore("-")}"
             startServices()
         },
         canManage = { canManage },
@@ -58,7 +56,7 @@ class FullStartTest {
             hasStarted.countDown()
         },
     )
-    private val afterUnlock = listOf("end of the locked boot in background", "services in main-thread", "monitor")
+    private val afterUnlock = listOf("end of the locked boot in background", "services in DefaultDispatcher", "monitor")
 
     private fun threadName() = Thread.currentThread().name.substringBefore(" @")
 
@@ -83,7 +81,7 @@ class FullStartTest {
     }
 
     @Test
-    fun `after the unlock the rescue does not hold the main thread and the rest follows on it`() {
+    fun `after the unlock neither the rescue nor the rest hold the main thread`() {
         isFailing = true
 
         onMain(start::startAfterUnlock)

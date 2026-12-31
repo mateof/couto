@@ -173,7 +173,6 @@ open class CoutoApp : Application() {
     private val fullStart by lazy {
         FullStart(
             scope = scope,
-            main = Dispatchers.Main,
             isUnlocked = ::isUnlocked,
             installGuard = { crashGuard.install() },
             isFailing = { crashGuard.isFailing() },

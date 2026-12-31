@@ -1,19 +1,15 @@
 package io.github.mateof.couto
 
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 
 class FullStart(
     private val scope: CoroutineScope,
-    private val main: CoroutineDispatcher,
     private val isUnlocked: () -> Boolean,
     private val installGuard: () -> Unit,
     private val isFailing: () -> Boolean,
@@ -41,7 +37,7 @@ class FullStart(
             try {
                 if (isFailing()) rescue()
             } finally {
-                withContext(NonCancellable) { startTheRest() }
+                startTheRest()
             }
         }
     }
@@ -56,12 +52,10 @@ class FullStart(
         return true
     }
 
-    private suspend fun startTheRest() {
+    private fun startTheRest() {
         endLockedBoot()
-        withContext(main) {
-            startServices()
-            ready.value = true
-            startMonitor()
-        }
+        startServices()
+        ready.value = true
+        startMonitor()
     }
 }
