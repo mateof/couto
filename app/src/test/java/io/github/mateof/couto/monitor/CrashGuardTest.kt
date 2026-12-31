@@ -11,7 +11,9 @@ class CrashGuardTest {
     private val events = mutableListOf<String>()
     private var now = 1_000_000L
 
-    private fun guard() = CrashGuard(test.open(), { now }, { events += "released" }, { events += "reported" })
+    private var version = 1
+
+    private fun guard() = CrashGuard(test.open(), version, { now }, { events += "released" }, { events += "reported" })
 
     @Test
     fun `the third failure releases the lock and the next process remembers it`() {
@@ -51,6 +53,22 @@ class CrashGuardTest {
 
         assertTrue(guard().isFailing())
         assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `a new version protects from its first start and has its own count of failures`() {
+        repeat(3) { guard().record() }
+        assertTrue(guard().isLockReleased())
+
+        version = 2
+
+        assertFalse(guard().isLockReleased())
+        assertFalse(guard().isFailing())
+        repeat(2) { guard().record() }
+        assertFalse(guard().isLockReleased())
+        assertTrue(guard().isFailing())
+        guard().record()
+        assertTrue(guard().isLockReleased())
     }
 
     @Test

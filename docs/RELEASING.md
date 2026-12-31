@@ -40,7 +40,7 @@ Si una versión falla, se vuelve a intentar a la hora, a las 2, a las 4 y así h
 
 Si Couto se cierra por un fallo 2 veces en menos de 1 hora, al volver a arrancar busca una versión nueva antes de iniciar lo demás, sin esperar las 6 horas. Si la hay, la descarga con cualquier red y la instala sin esperar a la pantalla apagada, solo a que no haya una llamada. Es lo único que se instala también en modo perdido. Lo repite como mucho cada 15 minutos, mientras siga fallando. Si Android rechaza esa versión, espera cada vez más, como en una actualización normal. Si nada lo arranca antes, Android vuelve a intentarlo entre 15 y 30 minutos después.
 
-Couto no vigila mientras tanto, 8 segundos como mucho, porque Android cierra las aplicaciones que tardan demasiado en arrancar. Si la descarga no cabe en ese tiempo y Couto vuelve a caer, sigue donde se quedó en el siguiente intento. Con una red lenta puede necesitar varios.
+Couto no vigila mientras tanto, 4 segundos como mucho: con 5, Android avisa de que no responde. Si la descarga no cabe en ese tiempo y Couto vuelve a caer, sigue donde se quedó en el siguiente intento. Con una red lenta puede necesitar varios. La versión nueva empieza su propia cuenta de fallos, así que el bloqueo vuelve con ella.
 
 No cubre estos casos:
 

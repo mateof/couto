@@ -315,7 +315,7 @@ class SavedFormatsTest {
         NoticeLog(storage) { Instant.EPOCH }
         storage.usageFile().read()
         storage.suspendedApps().read()
-        CrashGuard(storage, { 0 }, {}, {}).isLockReleased()
+        CrashGuard(storage, 1, { 0 }, {}, {}).isLockReleased()
 
         assertEquals(format, emptyList<DamagedFile>(), storage.takeDamagedFiles())
     }

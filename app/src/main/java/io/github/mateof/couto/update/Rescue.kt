@@ -6,7 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
-const val LONGEST_RESCUE_WAIT_MILLIS = 8_000L
+const val LONGEST_RESCUE_WAIT_MILLIS = 4_000L
 
 fun waitForRescue(
     scope: CoroutineScope,

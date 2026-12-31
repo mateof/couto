@@ -24,11 +24,12 @@ class AlarmTest {
         override var volume = 3
             set(value) {
                 beforeChanging()
-                field = value
+                if (!isIgnored) field = value
             }
         var beforeChanging: () -> Unit = {}
         var isPlaying = false
         var isBroken = false
+        var isIgnored = false
 
         override fun play() {
             if (isBroken) error("broken")
@@ -106,6 +107,34 @@ class AlarmTest {
 
         assertEquals(3, speaker.volume)
         assertNull(store().state.value.alarmVolumeBefore)
+    }
+
+    @Test
+    fun `the usual volume is not forgotten while Android ignores giving it back`() {
+        lose()
+        speaker.isIgnored = true
+        restart()
+        checked()
+        assertEquals(3, store().state.value.alarmVolumeBefore)
+        assertEquals(7, speaker.volume)
+
+        speaker.isIgnored = false
+        lose()
+        find()
+
+        assertEquals(3, speaker.volume)
+        assertNull(store().state.value.alarmVolumeBefore)
+    }
+
+    @Test
+    fun `a silenced phone does not keep trying to give the volume back`() {
+        lose()
+        speaker.isIgnored = true
+        speaker.isMuted = true
+        find()
+
+        assertNull(store().state.value.alarmVolumeBefore)
+        assertEquals(emptyList<Exception>(), failures)
     }
 
     @Test

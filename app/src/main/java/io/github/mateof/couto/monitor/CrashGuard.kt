@@ -12,12 +12,13 @@ import org.json.JSONObject
 
 class CrashGuard(
     storage: Storage,
+    private val version: Int,
     private val now: () -> Long,
     private val releaseLock: () -> Unit,
     private val reportRepeatedFailures: () -> Unit,
 ) {
     private val file = storage.file("crashes.json", Format(Crashes::toJson, JSONObject::toCrashes, migrations = listOf(::withoutLatest)))
-    private val crashes by lazy { CurrentCrashes(file.read().valueOrNull() ?: Crashes()) }
+    private val crashes by lazy { CurrentCrashes(file.read().valueOrNull()?.takeIf { it.version == version } ?: Crashes(version = version)) }
 
     fun install() {
         Thread.setDefaultUncaughtExceptionHandler { _, _ ->
@@ -44,7 +45,7 @@ class CrashGuard(
     }
 
     fun forget() {
-        crashes.value = Crashes()
+        crashes.value = Crashes(version = version)
     }
 
     private fun endProcessWithoutDialog() {
@@ -63,12 +64,13 @@ data class Crashes(
     val recentMillis: List<Long> = emptyList(),
     val releasedAtMillis: Long? = null,
     val latestMillis: List<Long> = emptyList(),
+    val version: Int? = null,
 ) {
     fun afterCrash(now: Long): Crashes {
         val recent = recentMillis.filter { now - it in 0..WINDOW_MILLIS } + now
         val latest = (latestMillis + now).takeLast(CRASHES_TO_FAIL)
         return if (recent.size >= CRASHES_TO_RELEASE) {
-            Crashes(releasedAtMillis = now, latestMillis = latest)
+            Crashes(releasedAtMillis = now, latestMillis = latest, version = version)
         } else {
             copy(recentMillis = recent, latestMillis = latest)
         }
@@ -93,11 +95,12 @@ private fun Crashes.toJson() = JSONObject()
     .put("recent", JSONArray(recentMillis))
     .put("releasedAt", releasedAtMillis)
     .put("latest", JSONArray(latestMillis))
+    .put("couto", version)
 
 private fun withoutLatest(crashes: JSONObject): JSONObject = crashes.put("latest", JSONArray())
 
 private fun JSONObject.toCrashes(): Crashes {
-    return Crashes(millis("recent"), getOrNull("releasedAt", JSONObject::getLong), millis("latest"))
+    return Crashes(millis("recent"), getOrNull("releasedAt", JSONObject::getLong), millis("latest"), getOrNull("couto", JSONObject::getInt))
 }
 
 private fun JSONObject.millis(key: String): List<Long> = getJSONArray(key).let { List(it.length(), it::getLong) }

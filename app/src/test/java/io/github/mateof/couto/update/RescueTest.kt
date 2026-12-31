@@ -119,7 +119,7 @@ class RescueTest {
 
     @Test
     fun `Android never waits for the start longer than it allows`() {
-        assertTrue(LONGEST_RESCUE_WAIT_MILLIS <= 10_000)
+        assertTrue(LONGEST_RESCUE_WAIT_MILLIS < 5_000)
     }
 
     @Test

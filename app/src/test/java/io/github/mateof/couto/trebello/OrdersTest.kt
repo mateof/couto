@@ -379,6 +379,7 @@ class OrdersTest {
         waitUntil { phone.actions == listOf("update") }
 
         phone.installedVersion = 2000
+        phone.time -= Duration.ofSeconds(30)
         restart()
         sync()
 

@@ -138,6 +138,7 @@ class Alarm(
     private fun giveVolumeBack() {
         val before = store.state.value.alarmVolumeBefore ?: return
         speaker.volume = before
+        check(speaker.isMuted || speaker.volume == before) { "Android did not give the volume back" }
         store.update { it.copy(alarmVolumeBefore = null) }
     }
 }

@@ -23,7 +23,7 @@ private const val RESULT = "resultado"
 private val positionsAreKept = Duration.ofDays(7)
 private val longestTrip = Duration.ofMinutes(10)
 
-private data class OrderRecord(val id: String, val answer: String? = null, val updatingFrom: Long? = null)
+private data class OrderRecord(val id: String, val answer: String? = null, val updatingFrom: Long? = null, val updatingSince: Long? = null)
 
 private data class AcceptedOrder(
     val link: Link,
@@ -58,7 +58,7 @@ class OrderRunner(
         @Synchronized get() = accepted.any { it.needsReading }
 
     init {
-        records.filter { it.answer == null }.forEach { if (it.isUpdated()) finish(it.id, answer(problem = null)) else abandon(it.id) }
+        records.filter { it.answer == null }.forEach { if (it.isUpdated()) finish(it.id, updated(it)) else abandon(it.id) }
     }
 
     fun receive(link: Link, received: ReceivedOrders, now: Instant) {
@@ -178,7 +178,7 @@ class OrderRunner(
         if (!updateTurn.tryLock()) return failed("en_curso")
         try {
             var isSaved = false
-            links.whileCurrent(next.link, { it }) { isSaved = keep(OrderRecord(next.order.id, updatingFrom = phone.installedVersion)) }
+            links.whileCurrent(next.link, { it }) { isSaved = keep(OrderRecord(next.order.id, updatingFrom = phone.installedVersion, updatingSince = phone.now().toEpochMilli())) }
             return if (isSaved) answer(phone.update()) else failed("sin_guardar")
         } finally {
             updateTurn.unlock()
@@ -265,6 +265,9 @@ class OrderRunner(
 
     private fun OrderRecord.isUpdated() = updatingFrom != null && phone.installedVersion > updatingFrom
 
+    private fun updated(record: OrderRecord) =
+        JSONObject().put("estado", "confirmada").put("hechaEn", maxOf(phone.now().toEpochMilli(), record.updatingSince ?: 0))
+
     private fun answer(problem: String?) =
         if (problem == null) JSONObject().put("estado", "confirmada").put("hechaEn", phone.now().toEpochMilli()) else failed(problem)
 
@@ -273,8 +276,13 @@ class OrderRunner(
     private fun expired() = JSONObject().put("estado", "caducada")
 }
 
-private fun List<OrderRecord>.toJson() = JSONObject().put("orders", JSONArray(map { JSONObject().put("id", it.id).put("answer", it.answer).put("updatingFrom", it.updatingFrom) }))
+private fun List<OrderRecord>.toJson() = JSONObject().put("orders", JSONArray(map { JSONObject().put("id", it.id).put("answer", it.answer).put("updatingFrom", it.updatingFrom).put("updatingSince", it.updatingSince) }))
 
 private fun JSONObject.toRecords() = objects("orders").map {
-    OrderRecord(it.getString("id"), it.getOrNull("answer", JSONObject::getString), it.getOrNull("updatingFrom", JSONObject::getLong))
+    OrderRecord(
+        id = it.getString("id"),
+        answer = it.getOrNull("answer", JSONObject::getString),
+        updatingFrom = it.getOrNull("updatingFrom", JSONObject::getLong),
+        updatingSince = it.getOrNull("updatingSince", JSONObject::getLong),
+    )
 }

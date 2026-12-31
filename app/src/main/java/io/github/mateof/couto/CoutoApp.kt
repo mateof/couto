@@ -142,6 +142,7 @@ open class CoutoApp : Application() {
     private val crashGuard by lazy {
         CrashGuard(
             storage = storage,
+            version = BuildConfig.VERSION_CODE,
             now = System::currentTimeMillis,
             releaseLock = { ScreenLock(this).deactivate() },
             reportRepeatedFailures = { notices.add(NoticeType.REPEATED_FAILURES) },
