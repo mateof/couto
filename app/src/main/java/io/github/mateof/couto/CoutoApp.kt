@@ -178,6 +178,7 @@ open class CoutoApp : Application() {
             isFailing = { crashGuard.isFailing() },
             rescue = { waitForRescue(scope) { updating(it) } },
             endLockedBoot = ::endLockedBoot,
+            wasReleaseCutOff = { releaseReport.wasInterrupted },
             startServices = ::startServices,
             canManage = { releaseReport.canManage(DeviceOwner(this).isActive) },
             launchMonitor = { MonitorService.start(this) },

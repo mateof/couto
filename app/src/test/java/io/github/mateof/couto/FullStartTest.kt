@@ -33,6 +33,7 @@ class FullStartTest {
     private var isUnlocked = true
     private var isFailing = false
     private var canManage = true
+    private var wasReleaseCutOff = false
     private var startServices = {}
     private var rescue: suspend () -> Unit = { rescueCanEnd.await() }
 
@@ -46,6 +47,7 @@ class FullStartTest {
             rescue()
         },
         endLockedBoot = { steps += "end of the locked boot in ${if (isInMain()) "main" else "background"}" },
+        wasReleaseCutOff = { wasReleaseCutOff && report.wasInterrupted },
         startServices = {
             steps += "services in ${if (isInMain()) "main" else threadName().substringBefore("-")}"
             startServices()
@@ -220,6 +222,34 @@ class FullStartTest {
         assertEquals("forget", steps.last())
         assertFalse("monitor" in steps || "notice" in steps)
         assertEquals(ReleaseStatus.Done(setOf("video")), report.status.value)
+    }
+
+    @Test
+    fun `a process that starts unlocked after a release cut off brings the monitor back if Couto is still the administrator`() {
+        wasReleaseCutOff = true
+        startServices = { recoverRelease(isDeviceOwner = true) }
+
+        onMain(start::startWithProcess)
+
+        assertEquals(listOf("guard", "services in main", "notice", "monitor"), steps)
+        assertEquals(ReleaseStatus.None, report.status.value)
+    }
+
+    @Test
+    fun `a process that starts unlocked after a release cut off does not bring the monitor back if Couto had already left`() {
+        wasReleaseCutOff = true
+        startServices = { recoverRelease(isDeviceOwner = false) }
+
+        onMain(start::startWithProcess)
+
+        assertEquals(listOf("guard", "services in main", "forget"), steps)
+    }
+
+    @Test
+    fun `a process that starts unlocked without a release cut off leaves the monitor to its components`() {
+        onMain(start::startWithProcess)
+
+        assertEquals(listOf("guard", "services in main"), steps)
     }
 
     private val report by lazy {

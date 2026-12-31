@@ -17,6 +17,11 @@ class StartWiringTest {
     }
 
     @Test
+    fun `the start knows whether a release was cut off`() {
+        assertTrue("wasReleaseCutOff = { releaseReport.wasInterrupted }," in source("CoutoApp.kt"))
+    }
+
+    @Test
     fun `every component asks for the monitor through the start that waits for the rescue`() {
         assertTrue("fun startIfDeviceOwner(context: Context) = context.couto.startMonitor()" in source("monitor/MonitorService.kt"))
         val direct = File("src/main/java").walk().filter { it.isFile && "MonitorService.start(" in it.readText() }.map(File::getName)

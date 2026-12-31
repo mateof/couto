@@ -15,6 +15,7 @@ class FullStart(
     private val isFailing: () -> Boolean,
     private val rescue: suspend () -> Unit,
     private val endLockedBoot: () -> Unit,
+    private val wasReleaseCutOff: () -> Boolean,
     private val startServices: () -> Unit,
     private val canManage: () -> Boolean,
     private val launchMonitor: () -> Unit,
@@ -27,8 +28,10 @@ class FullStart(
     fun startWithProcess() {
         if (!begin()) return
         if (isFailing()) runBlocking { rescue() }
+        val mustBringMonitorBack = wasReleaseCutOff()
         startServices()
         ready.value = true
+        if (mustBringMonitorBack) startMonitor()
     }
 
     fun startAfterUnlock() {
