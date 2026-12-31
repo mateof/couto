@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Network
-import android.os.Process
 import android.os.SystemClock
 import android.os.UserManager
 import android.provider.Settings
@@ -39,6 +38,7 @@ import io.github.mateof.couto.lockedboot.LockedBoot
 import io.github.mateof.couto.lockedboot.keptForLockedBoot
 import io.github.mateof.couto.monitor.CrashGuard
 import io.github.mateof.couto.monitor.DeviceMonitor
+import io.github.mateof.couto.monitor.MonitorService
 import io.github.mateof.couto.monitor.TimeSource
 import io.github.mateof.couto.policy.AppSuspender
 import io.github.mateof.couto.policy.BaseRestrictions
@@ -169,9 +169,20 @@ open class CoutoApp : Application() {
     }
 
     private val unlockReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = userUnlocked()
+        override fun onReceive(context: Context, intent: Intent) = startAfterUnlock()
     }
-    private var hasStartedFully = false
+
+    private val fullStart by lazy {
+        FullStart(
+            scope = scope,
+            main = Dispatchers.Main,
+            isUnlocked = ::isUnlocked,
+            installGuard = { crashGuard.install() },
+            isFailing = { crashGuard.isFailing() },
+            rescue = { waitForRescue(scope) { updating(it) } },
+            startServices = ::startServices,
+        )
+    }
 
     val isUnlocked: Boolean
         get() = getSystemService(UserManager::class.java).isUserUnlocked
@@ -179,19 +190,13 @@ open class CoutoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_UNLOCKED))
-        if (isUnlocked) startFully() else lockedBoot.crashGuard.install()
+        if (isUnlocked) fullStart.startWithProcess() else lockedBoot.crashGuard.install()
     }
 
-    fun userUnlocked() {
-        if (hasStartedFully) return
-        if (crashGuard.isFailing()) Process.killProcess(Process.myPid()) else startFully()
-    }
+    fun startAfterUnlock() = fullStart.startAfterUnlock()
 
-    protected open fun startFully() {
-        hasStartedFully = true
+    protected open fun startServices() {
         unregisterReceiver(unlockReceiver)
-        crashGuard.install()
-        if (crashGuard.isFailing()) waitForRescue(scope) { updating(it) }
         if (releaseReport.wasInterrupted) recoverInterruptedRelease()
         scope.launch { trebello.run() }
         scope.launch { alarm.run() }
@@ -231,6 +236,7 @@ open class CoutoApp : Application() {
         }
         if (status == ReleaseStatus.None) notices.add(NoticeType.RELEASE_INTERRUPTED) else forgetEverything()
         releaseReport.show(status)
+        if (status == ReleaseStatus.None) MonitorService.startIfDeviceOwner(this)
     }
 
     protected open fun createSuspender(): AppSuspender = PackageSuspender(this)

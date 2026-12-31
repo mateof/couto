@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,7 +33,7 @@ class RescueTest {
 
     private fun updater() = Updater(test.open(), File(test.backup, "update"), ReleaseServer { 0 }, phone, test.disk)
 
-    private fun rescue(updater: Updater = updater()): Long = measureTimeMillis { waitForRescue(scope, longestMillis = 1_000) { updater.it() } }
+    private fun rescue(updater: Updater = updater()): Long = measureTimeMillis { runBlocking { waitForRescue(scope, longestMillis = 1_000) { updater.it() } } }
 
     @Test
     fun `it does not wait the 6 hours nor for the screen to turn off`() {
@@ -142,7 +143,7 @@ class RescueTest {
 
     @Test
     fun `a failure of the rescue lets Couto start`() {
-        waitForRescue(scope, longestMillis = 1_000) { delay(1) }
+        runBlocking { waitForRescue(scope, longestMillis = 1_000) { delay(1) } }
 
         phone.clockFailure = NoClassDefFoundError("missing")
         assertTrue(rescue() < 1_000)

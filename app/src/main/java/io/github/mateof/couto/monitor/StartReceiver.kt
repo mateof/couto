@@ -3,13 +3,10 @@ package io.github.mateof.couto.monitor
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import io.github.mateof.couto.couto
 
 class StartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action !in startActions) return
-        context.couto.userUnlocked()
-        MonitorService.startIfDeviceOwner(context)
+        if (intent.action in startActions) MonitorService.startIfDeviceOwner(context)
     }
 
     private companion object {

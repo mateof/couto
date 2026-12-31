@@ -36,6 +36,7 @@
     <application
         android:name=".CoutoApp"
         android:allowBackup="false"
+        android:appComponentFactory=".ComponentFactory"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
@@ -43,6 +44,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Couto"
         android:usesCleartextTraffic="true"
+        tools:replace="android:appComponentFactory"
         tools:targetApi="31">
 
         <activity

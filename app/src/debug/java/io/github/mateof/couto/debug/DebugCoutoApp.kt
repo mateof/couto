@@ -43,8 +43,8 @@ class DebugCoutoApp : CoutoApp() {
         Handler(mainLooper).postDelayed({ error("Crash before the first unlock requested over adb") }, 8_000)
     }
 
-    override fun startFully() {
-        super.startFully()
+    override fun startServices() {
+        super.startServices()
         val installed = packageManager.getPackageInfo(packageName, 0).longVersionCode
         if (installed == crashingVersion.toLong()) error("Crash on start requested over adb")
     }
