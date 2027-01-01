@@ -69,6 +69,16 @@ android {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    val temporaryFiles = layout.buildDirectory.dir("test-temp/$name").get().asFile
+    systemProperty("java.io.tmpdir", temporaryFiles.path)
+    doFirst {
+        temporaryFiles.deleteRecursively()
+        temporaryFiles.mkdirs()
+    }
+    doLast { temporaryFiles.deleteRecursively() }
+}
+
 dependencies {
     implementation(project(":engine"))
 
