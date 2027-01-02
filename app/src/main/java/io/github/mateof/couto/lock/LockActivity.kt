@@ -59,7 +59,10 @@ class LockActivity : ProtectedActivity() {
     override fun onResume() {
         super.onResume()
         if (couto.isReady.value) couto.alarm.endQuiet()
-        if (ScreenLock(this).isActive) enterLockTask() else finishAndRemoveTask()
+        val screenLock = ScreenLock(this)
+        if (screenLock.isActive) return enterLockTask()
+        screenLock.forgetHalfSavedLock()
+        finishAndRemoveTask()
     }
 
     override fun onStop() {

@@ -35,11 +35,14 @@ class ScreenLock(private val context: Context) : LockScreenControl {
     override val isActive: Boolean
         get() = owner.policies.isLockTaskPermitted(context.packageName)
 
+    private val isLockActivityEnabled: Boolean
+        get() = context.packageManager.getComponentEnabledSetting(lockActivity) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+
     override fun isLockedWith(allowedApps: Set<String>): Boolean =
-        isActive && owner.policies.getLockTaskPackages(owner.admin).toSet() == packagesFor(allowedApps)
+        isActive && isLockActivityEnabled && owner.policies.getLockTaskPackages(owner.admin).toSet() == packagesFor(allowedApps)
 
     override fun activate(allowedApps: Set<String>) {
-        val wasActive = isActive
+        val wasActive = isActive && isLockActivityEnabled
         owner.policies.setLockTaskPackages(owner.admin, packagesFor(allowedApps).toTypedArray())
         if (wasActive) return
         owner.policies.setLockTaskFeatures(owner.admin, LOCK_FEATURES)
@@ -65,6 +68,10 @@ class ScreenLock(private val context: Context) : LockScreenControl {
             owner.policies.setLockTaskPackages(owner.admin, emptyArray())
             setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
         }
+    }
+
+    fun forgetHalfSavedLock() {
+        if (owner.isActive) deactivate() else setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
     }
 
     private fun packagesFor(allowedApps: Set<String>): Set<String> =

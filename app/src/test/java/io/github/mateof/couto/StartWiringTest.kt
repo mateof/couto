@@ -68,4 +68,19 @@ class StartWiringTest {
         val dialogs = source("policy/EssentialPackages.kt").substringAfter("fun systemDialogs()").substringBefore("private fun telephony")
         assertTrue("-\n            packageManager.systemHandlersOf(Intent(Settings.ACTION_SETTINGS))" in dialogs)
     }
+
+    @Test
+    fun `a lock that a restart left half removed is removed instead of opening its screen over and over`() {
+        val onResume = source("lock/LockActivity.kt").substringAfter("override fun onResume() {").substringBefore("override fun onStop()")
+        val order = listOf("if (screenLock.isActive) return enterLockTask()", "screenLock.forgetHalfSavedLock()", "finishAndRemoveTask()").map(onResume::indexOf)
+        assertTrue(order.toString(), order.first() >= 0 && order == order.sorted())
+        assertTrue("if (owner.isActive) deactivate() else setLockActivityState(" in source("lock/ScreenLock.kt"))
+    }
+
+    @Test
+    fun `a lock that a restart left without its screen does not count as locked`() {
+        val lock = source("lock/ScreenLock.kt")
+        assertTrue("isActive && isLockActivityEnabled && owner.policies.getLockTaskPackages(" in lock)
+        assertTrue("val wasActive = isActive && isLockActivityEnabled" in lock)
+    }
 }
