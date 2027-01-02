@@ -69,8 +69,7 @@ class MonitorService : Service() {
         connectivity.registerDefaultNetworkCallback(networkCallback)
         WatchdogJob.schedule(this)
         UpdateJob.schedule(this)
-        val screenLock = ScreenLock(this)
-        if (screenLock.isActive) screenLock.show()
+        ScreenLock(this).showIfComplete()
     }
 
     override fun onDestroy() {

@@ -177,6 +177,15 @@ class PolicyApplierTest {
         assertTrue(roles.isScreenLocked)
         assertTrue(lock.isActive)
     }
+
+    @Test
+    fun `the remains of a lock are removed although nothing is locked`() {
+        lock.hasRemains = true
+
+        applier.apply(blocking(isLocked = false), canLockScreen = true)
+
+        assertFalse(lock.hasRemains)
+    }
 }
 
 private class TestLock : LockScreenControl {
@@ -185,6 +194,9 @@ private class TestLock : LockScreenControl {
 
     override val isActive: Boolean
         get() = allowed != null
+
+    override var hasRemains = false
+        get() = field || isActive
 
     override fun isLockedWith(allowedApps: Set<String>) = allowed == allowedApps
 
@@ -195,6 +207,7 @@ private class TestLock : LockScreenControl {
 
     override fun deactivate() {
         allowed = null
+        hasRemains = false
     }
 }
 

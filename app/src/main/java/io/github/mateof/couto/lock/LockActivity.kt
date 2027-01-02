@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 const val CALL_CHECK_MILLIS = 1_000L
 val quietForPin: Duration = Duration.ofMinutes(1)
@@ -61,8 +62,11 @@ class LockActivity : ProtectedActivity() {
         if (couto.isReady.value) couto.alarm.endQuiet()
         val screenLock = ScreenLock(this)
         if (screenLock.isActive) return enterLockTask()
-        screenLock.forgetHalfSavedLock()
-        finishAndRemoveTask()
+        lifecycleScope.launch {
+            couto.isReady.first { it }
+            withContext(couto.monitor.dispatcher) { screenLock.clearRemains() }
+            if (screenLock.isActive) enterLockTask() else finishAndRemoveTask()
+        }
     }
 
     override fun onStop() {

@@ -20,6 +20,7 @@ const val LOCK_FEATURES =
 
 interface LockScreenControl {
     val isActive: Boolean
+    val hasRemains: Boolean
 
     fun isLockedWith(allowedApps: Set<String>): Boolean
 
@@ -31,25 +32,23 @@ interface LockScreenControl {
 class ScreenLock(private val context: Context) : LockScreenControl {
     private val owner = DeviceOwner(context)
     private val lockActivity = ComponentName(context, LockActivity::class.java)
+    private val switch = LockSwitch(Pieces())
 
     override val isActive: Boolean
         get() = owner.policies.isLockTaskPermitted(context.packageName)
 
-    private val isLockActivityEnabled: Boolean
-        get() = context.packageManager.getComponentEnabledSetting(lockActivity) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+    override val hasRemains: Boolean
+        get() = switch.hasRemains
 
-    override fun isLockedWith(allowedApps: Set<String>): Boolean =
-        isActive && isLockActivityEnabled && owner.policies.getLockTaskPackages(owner.admin).toSet() == packagesFor(allowedApps)
+    override fun isLockedWith(allowedApps: Set<String>): Boolean = switch.isOnWith(packagesFor(allowedApps))
 
-    override fun activate(allowedApps: Set<String>) {
-        val wasActive = isActive && isLockActivityEnabled
-        owner.policies.setLockTaskPackages(owner.admin, packagesFor(allowedApps).toTypedArray())
-        if (wasActive) return
-        owner.policies.setLockTaskFeatures(owner.admin, LOCK_FEATURES)
-        setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
-        owner.policies.addPersistentPreferredActivity(owner.admin, homeFilter(), lockActivity)
-        show()
-    }
+    override fun activate(allowedApps: Set<String>) = switch.turnOn(packagesFor(allowedApps))
+
+    override fun deactivate() = switch.turnOff()
+
+    fun clearRemains() = orLog("The remains of the lock could not be removed", switch::clearRemains)
+
+    fun showIfComplete() = orLog("The lock screen could not be opened", switch::openIfComplete)
 
     fun show() {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -62,31 +61,49 @@ class ScreenLock(private val context: Context) : LockScreenControl {
         }
     }
 
-    override fun deactivate() {
-        LockActivity.leavingLockTask {
-            owner.policies.clearPackagePersistentPreferredActivities(owner.admin, context.packageName)
-            owner.policies.setLockTaskPackages(owner.admin, emptyArray())
-            setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
-        }
-    }
-
-    fun forgetHalfSavedLock() {
-        if (owner.isActive) deactivate() else setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+    private fun orLog(message: String, step: () -> Unit) = try {
+        step()
+    } catch (error: RuntimeException) {
+        Log.e("CoutoLock", message, error)
+        Unit
     }
 
     private fun packagesFor(allowedApps: Set<String>): Set<String> =
         EssentialPackages(context).run { callPackages() + systemDialogs() } + allowedApps + context.packageName
 
-    private fun setLockActivityState(state: Int) {
-        context.packageManager.setComponentEnabledSetting(
-            lockActivity,
-            state,
-            PackageManager.DONT_KILL_APP,
-        )
-    }
-
     private fun homeFilter() = IntentFilter(Intent.ACTION_MAIN).apply {
         addCategory(Intent.CATEGORY_HOME)
         addCategory(Intent.CATEGORY_DEFAULT)
+    }
+
+    private inner class Pieces : LockPieces {
+        override val isPermitted: Boolean
+            get() = isActive
+
+        override val isScreenEnabled: Boolean
+            get() = context.packageManager.getComponentEnabledSetting(lockActivity) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+
+        override val isOwner: Boolean
+            get() = owner.isActive
+
+        override fun allowed(): Set<String> = owner.policies.getLockTaskPackages(owner.admin).toSet()
+
+        override fun allow(packages: Set<String>) = owner.policies.setLockTaskPackages(owner.admin, packages.toTypedArray())
+
+        override fun setFeatures() = owner.policies.setLockTaskFeatures(owner.admin, LOCK_FEATURES)
+
+        override fun pinHome() = owner.policies.addPersistentPreferredActivity(owner.admin, homeFilter(), lockActivity)
+
+        override fun unpinHome() = owner.policies.clearPackagePersistentPreferredActivities(owner.admin, context.packageName)
+
+        override fun enableScreen(isEnabled: Boolean) = context.packageManager.setComponentEnabledSetting(
+            lockActivity,
+            if (isEnabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+
+        override fun leaving(change: () -> Unit) = LockActivity.leavingLockTask(change)
+
+        override fun open() = show()
     }
 }

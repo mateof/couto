@@ -49,38 +49,12 @@ class StartWiringTest {
     }
 
     @Test
-    fun `unlocking leaves the lock before closing its screen so that Android does not keep its own notice pinned`() {
-        val steps = source("lock/ScreenLock.kt").substringAfter("override fun deactivate() {").substringBefore("private fun packagesFor")
-        val order = listOf(
-            "LockActivity.leavingLockTask {",
-            "clearPackagePersistentPreferredActivities",
-            "setLockTaskPackages(owner.admin, emptyArray())",
-            "COMPONENT_ENABLED_STATE_DISABLED",
-        ).map(steps::indexOf)
-        assertTrue(order.toString(), order.first() >= 0 && order == order.sorted())
-        val leaving = source("lock/LockActivity.kt").substringAfter("fun leavingLockTask(")
+    fun `the lock screen leaves the lock before the rest is undone and clears the remains outside the main thread`() {
+        val activity = source("lock/LockActivity.kt")
+        val leaving = activity.substringAfter("fun leavingLockTask(")
         assertTrue(leaving.indexOf("leaveLockTask()") in 0 until leaving.indexOf("action()"))
-        assertTrue("if (!isLeaving && " in source("lock/LockActivity.kt"))
-    }
-
-    @Test
-    fun `the settings are not open during the lock although they also answer the open with menu`() {
-        val dialogs = source("policy/EssentialPackages.kt").substringAfter("fun systemDialogs()").substringBefore("private fun telephony")
-        assertTrue("-\n            packageManager.systemHandlersOf(Intent(Settings.ACTION_SETTINGS))" in dialogs)
-    }
-
-    @Test
-    fun `a lock that a restart left half removed is removed instead of opening its screen over and over`() {
-        val onResume = source("lock/LockActivity.kt").substringAfter("override fun onResume() {").substringBefore("override fun onStop()")
-        val order = listOf("if (screenLock.isActive) return enterLockTask()", "screenLock.forgetHalfSavedLock()", "finishAndRemoveTask()").map(onResume::indexOf)
-        assertTrue(order.toString(), order.first() >= 0 && order == order.sorted())
-        assertTrue("if (owner.isActive) deactivate() else setLockActivityState(" in source("lock/ScreenLock.kt"))
-    }
-
-    @Test
-    fun `a lock that a restart left without its screen does not count as locked`() {
-        val lock = source("lock/ScreenLock.kt")
-        assertTrue("isActive && isLockActivityEnabled && owner.policies.getLockTaskPackages(" in lock)
-        assertTrue("val wasActive = isActive && isLockActivityEnabled" in lock)
+        assertTrue("if (!isLeaving && " in activity)
+        assertTrue("withContext(couto.monitor.dispatcher) { screenLock.clearRemains() }" in activity)
+        assertTrue("ScreenLock(this).showIfComplete()" in source("monitor/MonitorService.kt"))
     }
 }

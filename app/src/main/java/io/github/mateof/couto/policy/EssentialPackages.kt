@@ -39,9 +39,11 @@ class EssentialPackages(private val context: Context) {
     )
 
     fun systemDialogs(): Set<String> =
-        packageManager.systemHandlersOf(Intent(ACTION_REQUEST_PERMISSIONS)) +
-            packageManager.systemHandlersOf(Intent(Intent.ACTION_CHOOSER)) -
-            packageManager.systemHandlersOf(Intent(Settings.ACTION_SETTINGS))
+        dialogsAllowedWhileLocked(
+            permissions = packageManager.systemHandlersOf(Intent(ACTION_REQUEST_PERMISSIONS)),
+            choosers = packageManager.systemHandlersOf(Intent(Intent.ACTION_CHOOSER)),
+            settings = packageManager.systemHandlersOf(Intent(Settings.ACTION_SETTINGS)),
+        )
 
     private fun telephony(): Set<String> =
         packageManager.getPackagesForUid(Process.PHONE_UID).orEmpty().toSet() +
@@ -72,6 +74,9 @@ class EssentialPackages(private val context: Context) {
             .map { it.packageName }
             .toSet()
 }
+
+fun dialogsAllowedWhileLocked(permissions: Set<String>, choosers: Set<String>, settings: Set<String>): Set<String> =
+    permissions + (choosers - settings)
 
 fun PackageManager.systemHandlersOf(intent: Intent): Set<String> =
     queryIntentActivities(intent, PackageManager.MATCH_SYSTEM_ONLY)

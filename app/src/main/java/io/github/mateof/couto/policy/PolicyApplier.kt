@@ -54,7 +54,7 @@ class PolicyApplier(
         when {
             mustLock && !screenLock.isLockedWith(decision.lockAllowedApps) ->
                 screenLock.activate(decision.lockAllowedApps)
-            !mustLock && screenLock.isActive -> screenLock.deactivate()
+            !mustLock && screenLock.hasRemains -> screenLock.deactivate()
         }
     }
 
