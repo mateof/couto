@@ -2,6 +2,7 @@ package io.github.mateof.couto.lock
 
 import android.app.ActivityManager
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -45,6 +46,7 @@ class LockActivity : ProtectedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        current = this
         enableEdgeToEdge()
         MonitorService.startIfDeviceOwner(this)
         lifecycleScope.launch {
@@ -63,6 +65,11 @@ class LockActivity : ProtectedActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations && isUnlocking) stopUnlocking()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (current == this) current = null
     }
 
     override fun onUserInteraction() {
@@ -152,6 +159,30 @@ class LockActivity : ProtectedActivity() {
 
     private fun enterLockTask() {
         val activityManager = getSystemService(ActivityManager::class.java)
-        if (activityManager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) startLockTask()
+        if (!isLeaving && activityManager.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) startLockTask()
+    }
+
+    private fun leaveLockTask() = try {
+        stopLockTask()
+    } catch (error: RuntimeException) {
+        Log.e("CoutoLock", "The lock screen could not leave the lock", error)
+    }
+
+    companion object {
+        @Volatile
+        private var current: LockActivity? = null
+
+        @Volatile
+        private var isLeaving = false
+
+        fun leavingLockTask(action: () -> Unit) {
+            isLeaving = true
+            try {
+                current?.leaveLockTask()
+                action()
+            } finally {
+                isLeaving = false
+            }
+        }
     }
 }

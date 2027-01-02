@@ -47,4 +47,25 @@ class StartWiringTest {
         assertTrue("if (couto.isReady.value) couto.alarm.endQuiet()" in source("lock/LockActivity.kt"))
         assertTrue("couto.isReady.first { it }\n                refresh()" in source("MainActivity.kt"))
     }
+
+    @Test
+    fun `unlocking leaves the lock before closing its screen so that Android does not keep its own notice pinned`() {
+        val steps = source("lock/ScreenLock.kt").substringAfter("override fun deactivate() {").substringBefore("private fun packagesFor")
+        val order = listOf(
+            "LockActivity.leavingLockTask {",
+            "clearPackagePersistentPreferredActivities",
+            "setLockTaskPackages(owner.admin, emptyArray())",
+            "COMPONENT_ENABLED_STATE_DISABLED",
+        ).map(steps::indexOf)
+        assertTrue(order.toString(), order.first() >= 0 && order == order.sorted())
+        val leaving = source("lock/LockActivity.kt").substringAfter("fun leavingLockTask(")
+        assertTrue(leaving.indexOf("leaveLockTask()") in 0 until leaving.indexOf("action()"))
+        assertTrue("if (!isLeaving && " in source("lock/LockActivity.kt"))
+    }
+
+    @Test
+    fun `the settings are not open during the lock although they also answer the open with menu`() {
+        val dialogs = source("policy/EssentialPackages.kt").substringAfter("fun systemDialogs()").substringBefore("private fun telephony")
+        assertTrue("-\n            packageManager.systemHandlersOf(Intent(Settings.ACTION_SETTINGS))" in dialogs)
+    }
 }

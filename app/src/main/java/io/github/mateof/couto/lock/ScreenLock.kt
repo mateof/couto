@@ -60,9 +60,11 @@ class ScreenLock(private val context: Context) : LockScreenControl {
     }
 
     override fun deactivate() {
-        owner.policies.clearPackagePersistentPreferredActivities(owner.admin, context.packageName)
-        setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
-        owner.policies.setLockTaskPackages(owner.admin, emptyArray())
+        LockActivity.leavingLockTask {
+            owner.policies.clearPackagePersistentPreferredActivities(owner.admin, context.packageName)
+            owner.policies.setLockTaskPackages(owner.admin, emptyArray())
+            setLockActivityState(PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+        }
     }
 
     private fun packagesFor(allowedApps: Set<String>): Set<String> =
