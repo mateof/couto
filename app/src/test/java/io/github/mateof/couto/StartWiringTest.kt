@@ -55,6 +55,8 @@ class StartWiringTest {
         assertTrue(leaving.indexOf("leaveLockTask()") in 0 until leaving.indexOf("action()"))
         assertTrue("if (!isLeaving && " in activity)
         assertTrue("withContext(couto.monitor.dispatcher) { screenLock.clearRemains() }" in activity)
+        val afterClearing = activity.substringAfter("{ screenLock.clearRemains() }").trim()
+        assertTrue(afterClearing.startsWith("if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch"))
         assertTrue("ScreenLock(this).showIfComplete()" in source("monitor/MonitorService.kt"))
     }
 }

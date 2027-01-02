@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.mateof.couto.ProtectedActivity
 import io.github.mateof.couto.R
@@ -65,6 +66,7 @@ class LockActivity : ProtectedActivity() {
         lifecycleScope.launch {
             couto.isReady.first { it }
             withContext(couto.monitor.dispatcher) { screenLock.clearRemains() }
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
             if (screenLock.isActive) enterLockTask() else finishAndRemoveTask()
         }
     }
